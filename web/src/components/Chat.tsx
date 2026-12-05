@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 import { api, type Connection, type Conversation, type Message, type PermissionMode, type ToolEvent } from "../api";
+import { Bills } from "./BillCard";
 import { Icon, toolIcon } from "../icons";
 import AmbientBackground from "./ambient/AmbientBackground";
 import { liveOrb } from "./orbState";
@@ -110,6 +111,7 @@ const BotMsg = memo(function BotMsg({ m }: { m: Message }) {
       {m.tool_events.length > 0 && <ToolList tools={m.tool_events} />}
       <Pictures tools={m.tool_events} />
       <Files tools={m.tool_events} />
+      <Bills tools={m.tool_events} />
       {m.content && <div className="bot-text md"><Suspense fallback={<p style={{ whiteSpace: "pre-wrap" }}>{m.content}</p>}><Markdown text={m.content} /></Suspense></div>}
       {m.content && (
         <div className="msg-acts">
@@ -135,6 +137,7 @@ function LiveTurn({ live, mode, reduced, onDecide }: { live: Live; mode: Permiss
       {shown.length > 0 && <ToolList tools={shown} />}
       <Pictures tools={shown} />
       <Files tools={shown} />
+      <Bills tools={shown} />
       {waiting.map((t) => <Approval key={t.call_id} t={t} onDecide={onDecide} />)}
       {(live.text || !waiting.length) && (
         <div className="bot-text md">

@@ -38,6 +38,8 @@ KEYWORDS = {
     "news": r"\bnews\b|headlines?|what'?s happening|latest on|khabar|samachar|batmya",
     "drive": r"\bdrive\b|upload|google docs?|\bshare (it|the|a) (file|pdf|doc)",
     "jira": r"\bjira\b|\bissues?\b|\btickets?\b|\bsprint|\bstory\b|\bepic|\bbacklog|\bbug\b|\b[a-z][a-z0-9]{1,9}-\d+\b|progress|status of|kahan tak|update on",
+    "pakka": r"expens|\bsplit|splitwise|\bowes?\b|\bowed\b|\bpaid\b|settle|balance|\bbills?\b|\brent\b|grocer|electricity|"
+             r"\bwifi\b|\bmaid\b|\bflat\b|roommate|\bpakka\b|kharch|hisa+b|udhaar|₹|\brs\.?\s?\d|\d+\s?(rs|rupees?)\b",
     "memory": r"remember|forget|memor|\byaad\b|note (that|this)",
     "requests": r"callback|call (me|back)|phone|request|enquir|inquir|meeting|message for|tell \w+|urgent",
     "messaging": r"whatsapp|telegram|\bcontacts?\b|\btext (him|her|them)\b|message (him|her|them|to)|send (a |an )?message|"
@@ -217,7 +219,7 @@ async def run_chat(store, hub: MCPHub, run: Run, text: str, forced_groups: set[s
         yield {"type": "error", "message": msg}
         return
 
-    available = hub.enabled_tools(settings) + runtime_tools.available()
+    available = hub.enabled_tools(settings) + runtime_tools.available(settings)
     if run.unattended:  # a scheduled task must not schedule more tasks
         available = [t for t in available if t.group != "schedule"]
     if run.mode == "plan":  # plan mode may only read
@@ -299,10 +301,11 @@ async def run_chat(store, hub: MCPHub, run: Run, text: str, forced_groups: set[s
     yield {"type": "done", "message": msg, "stopped": run.cancelled, "conversation": store.get_conversation(cid)}
 
 
-async def call_tool(hub: MCPHub, tool: Tool, args: dict, ctx: TurnContext | None, store=None) -> tuple[bool, str]:
-    """Run a tool: MCP tools through the hub, runtime tools (memory, messaging) in-process."""
+async def call_tool(hub: MCPHub, tool: Tool, args: dict, ctx: TurnContext | None, store=None,
+                    conversation_id: str | None = None) -> tuple[bool, str]:
+    """Run a tool: MCP tools through the hub, runtime tools (memory, messaging, bill drafts) in-process."""
     if tool.server == "runtime":
-        return await runtime_tools.call(tool, args, ctx, store)
+        return await runtime_tools.call(tool, args, ctx, store, conversation_id=conversation_id)
     return await hub.call(tool, args)
 
 
@@ -323,6 +326,8 @@ async def _run_tool(store, hub: MCPHub, run: Run, settings: dict, call_id: str, 
     carrying the text that goes back to the model."""
     ctx = run.ctx
     tool = find_tool(hub, call["name"], settings)
+    if tool and tool.name in runtime_tools.HIDDEN:  # only approvals run these, never the model
+        tool = None
     try:
         args = json.loads(call["arguments"] or "{}")
         if not isinstance(args, dict):
@@ -358,6 +363,10 @@ async def _run_tool(store, hub: MCPHub, run: Run, settings: dict, call_id: str, 
             else {**args, "projects": ",".join(shared)}
         if tool.name == "add_jira_comment":
             args["text"] = f"{str(args.get('text', '')).strip()}\n\n(added by Donna for {ctx.contact['display_name']})"
+        record["args"] = args
+    if tool.group == "pakka" and tool.server == "donna" and "as_person" in (tool.schema.get("properties") or {}):
+        # Set in code, whatever the model wrote: the owner gets the whole book, a contact only their own groups.
+        args = {**args, "as_person": ctx.contact["display_name"] if ctx and ctx.is_contact else ""}
         record["args"] = args
     decision = permissions.decide(ctx, tool, args)
     if decision == "deny":  # re-checked here: the model may name a tool it was never offered
@@ -415,7 +424,7 @@ async def _run_tool(store, hub: MCPHub, run: Run, settings: dict, call_id: str, 
         record["approved"] = True
     yield {"type": "tool.start", **record}
     t0 = time.perf_counter()
-    ok, out = await call_tool(hub, tool, args, ctx, store)
+    ok, out = await call_tool(hub, tool, args, ctx, store, conversation_id=run.conversation_id)
     record.update(ok=ok, ms=round((time.perf_counter() - t0) * 1000))
     if ok and tool.name == "generate_image" and ctx and ctx.is_contact:  # counted for the daily limit
         audit.record(store, f"contact:{ctx.contact['id']}", "image.generated", ctx.channel_conversation_id, args=args)

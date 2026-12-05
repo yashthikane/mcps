@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Donna · Splitting bills &amp; settling up · mockup v1</title>
+<style>
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-500-normal.woff2") format("woff2");font-weight:500}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-600-normal.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Geist Mono";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-mono@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+:root{
+  --bg:#08090D; --surface:#101018; --elev:#171722; --hover:#20202D; --panel:#0B0C12;
+  --primary:#800E8B; --accent:#5424A8; --bright:#A855F7; --lav:#C9A7FF;
+  --t1:#F5F5F8; --t2:#A5A5B5; --t3:#777786;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.13);
+  --ok:#34D399; --warn:#FBBF24; --err:#F87171; --blue:#93C5FD;
+  --in:#34D399; --out:#FB923C;
+  --mono:"Geist Mono",ui-monospace,Consolas,monospace; --ease:cubic-bezier(.2,.8,.2,1);
+  --wa-bg:#0b141a; --wa-in:#202c33; --wa-out:#005c4b; --wa-t:#e9edef; --wa-t2:#8696a0; --wa-green:#00a884;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t1);font:13px/1.5 "Geist",system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+h1{font-size:20px;font-weight:500;letter-spacing:-.02em;margin:0}
+h2{font-size:14px;font-weight:600;margin:0 0 4px}
+h3{font-size:12px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 16px 60px}
+.intro p{margin:4px 0 18px;color:var(--t3);max-width:820px}
+.tabs{display:flex;gap:6px;margin:0 0 18px;flex-wrap:wrap}
+.tab{height:32px;padding:0 13px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2);cursor:pointer}
+.tab.on{background:var(--elev);color:var(--t1);border-color:rgba(168,85,247,.45)}
+.screen{display:none}.screen.on{display:block}
+.note{margin:14px 0 0;padding:10px 12px;border-radius:12px;border:1px dashed rgba(168,85,247,.35);color:var(--t2);font-size:12px;background:rgba(84,36,168,.06)}
+.note b{color:var(--lav);font-weight:500}
+.note ul{margin:4px 0 0;padding-left:18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid-chat{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+@media (max-width:900px){.grid2,.grid-chat{grid-template-columns:1fr}}
+.panel{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:18px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--t3)}
+.in{color:var(--in)}.out{color:var(--out)}
+
+/* ---------- web chat ---------- */
+.chat{display:flex;flex-direction:column;gap:14px;max-width:640px}
+.u{align-self:flex-end;max-width:80%;background:var(--elev);border:1px solid var(--border);border-radius:14px 14px 4px 14px;padding:9px 12px}
+.bot{display:flex;flex-direction:column;gap:8px}
+.bot p{margin:0;color:var(--t1)}
+.toolcall{display:flex;align-items:center;gap:8px;border-radius:11px;border:1px solid var(--border);background:rgba(14,14,21,.85);padding:7px 10px;color:var(--t2);font-size:12px;width:fit-content}
+.toolcall .nm{font-family:var(--mono);color:var(--t1)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.dot.wait{background:var(--warn)}
+.ms{color:var(--t3);font-family:var(--mono);font-size:11px}
+.btn{height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--elev);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:linear-gradient(135deg,var(--primary),var(--accent));border-color:transparent}
+.btn.primary:disabled{opacity:.4;cursor:not-allowed}
+.btn.ghost{background:transparent}
+.btn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:8px}
+
+/* the bill card */
+.bill{width:460px;max-width:100%;border-radius:16px;border:1px solid var(--border2);background:linear-gradient(180deg,#14141f,#0f0f17);overflow:hidden;box-shadow:0 20px 60px -30px rgba(128,14,139,.55)}
+.bill-h{display:flex;align-items:center;gap:12px;padding:14px 16px 12px}
+.bill-ic{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(168,85,247,.14);color:var(--lav)}
+.bill-ic svg{width:19px;height:19px}
+.bill-t{flex:1;min-width:0}
+.bill-t input{background:transparent;border:0;outline:0;font-weight:500;font-size:15px;width:100%;padding:0;border-bottom:1px dashed transparent}
+.bill-t input:focus{border-bottom-color:var(--bright)}
+.bill-sub{color:var(--t3);font-size:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2);font-size:11.5px;cursor:pointer}
+.pill:hover{border-color:var(--border2);color:var(--t1)}
+.amt{display:flex;align-items:baseline;gap:2px;font-size:24px;font-weight:500;letter-spacing:-.02em}
+.amt span{color:var(--t3);font-size:16px}
+.amt input{width:auto;field-sizing:content;min-width:3ch;background:transparent;border:0;outline:0;text-align:right;font-size:24px;font-weight:500;letter-spacing:-.02em;padding:0;border-bottom:1px dashed transparent}
+.amt input:focus{border-bottom-color:var(--bright)}
+.bill-sec{padding:10px 16px;border-top:1px solid var(--border)}
+.lbl{font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--surface);border:1px solid var(--border)}
+.seg button{height:24px;padding:0 9px;border:0;background:transparent;border-radius:7px;color:var(--t2);cursor:pointer;font-size:12px}
+.seg button.on{background:var(--elev);color:var(--t1);box-shadow:inset 0 0 0 1px rgba(168,85,247,.4)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 4px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2);cursor:pointer}
+.chip.on{border-color:rgba(168,85,247,.55);color:var(--t1);background:rgba(168,85,247,.10)}
+.av{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;color:#fff}
+.row{display:grid;grid-template-columns:22px 1fr auto 92px;gap:10px;align-items:center;padding:5px 0}
+.row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .paid{font-size:11.5px;color:var(--t3)}
+.row input{width:92px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--surface);text-align:right;padding:0 8px;outline:0;font-family:var(--mono);font-size:12px}
+.row input:focus{border-color:var(--bright)}
+.row input[readonly]{border-color:transparent;background:transparent;color:var(--t1)}
+.sum{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:6px;padding-top:7px;border-top:1px dashed var(--border)}
+.sum .okk{color:var(--ok)}.sum .bad{color:var(--err)}
+.effect{padding:11px 16px;border-top:1px solid var(--border);background:rgba(52,211,153,.05);display:flex;gap:10px;align-items:center;font-size:12.5px}
+.effect svg{flex:none;width:16px;height:16px;color:var(--ok)}
+.bill-f{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--border)}
+.bill-f .grow{flex:1;color:var(--t3);font-size:11.5px;align-self:center}
+
+/* saved receipt */
+.receipt{width:460px;max-width:100%;border-radius:16px;border:1px solid rgba(52,211,153,.35);background:linear-gradient(180deg,rgba(52,211,153,.07),rgba(16,16,24,.9));padding:14px 16px}
+.receipt .top{display:flex;align-items:center;gap:10px}
+.tick{width:26px;height:26px;border-radius:50%;background:rgba(52,211,153,.16);color:var(--ok);display:grid;place-items:center;flex:none}
+.tick svg{width:15px;height:15px}
+.receipt .lines{margin:10px 0 0;display:grid;grid-template-columns:1fr auto;gap:3px 14px;font-size:12.5px}
+.receipt .lines .k{color:var(--t3)}
+.receipt .acts{display:flex;gap:6px;margin-top:12px}
+.appear{animation:appear .35s var(--ease)}
+@keyframes appear{from{opacity:0;transform:translateY(6px)}}
+
+/* balances / settle */
+.bal{width:460px;max-width:100%;border-radius:16px;border:1px solid var(--border2);background:var(--surface);overflow:hidden}
+.bal-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border)}
+.tile{background:var(--surface);padding:12px 16px}
+.tile .v{font-size:20px;font-weight:500;letter-spacing:-.02em}
+.tile .k{font-size:11.5px;color:var(--t3)}
+.flow{padding:12px 16px;display:flex;flex-direction:column;gap:9px}
+.fl{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center}
+.fl .arrow{height:2px;background:linear-gradient(90deg,var(--out),var(--in));border-radius:2px;position:relative}
+.fl .arrow::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:7px solid var(--in);border-right:0}
+.who{display:flex;align-items:center;gap:6px}
+.bars{padding:4px 16px 14px;display:flex;flex-direction:column;gap:7px}
+.br{display:grid;grid-template-columns:110px 1fr 80px;gap:10px;align-items:center;font-size:12px}
+.track{height:8px;border-radius:4px;background:rgba(255,255,255,.05);position:relative}
+.track i{position:absolute;top:0;bottom:0;border-radius:4px}
+.track::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--border2)}
+
+.settle{width:460px;max-width:100%;border-radius:16px;border:1px solid var(--border2);background:linear-gradient(180deg,#14141f,#0f0f17);padding:16px}
+.settle .pair{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin:4px 0 14px}
+.person{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border-radius:12px;border:1px solid var(--border);background:var(--surface);cursor:pointer}
+.person .av{width:34px;height:34px;font-size:13px}
+.person small{color:var(--t3)}
+.swap{width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);background:var(--elev);display:grid;place-items:center;cursor:pointer}
+.swap svg{width:15px;height:15px}
+.big{display:flex;justify-content:center;align-items:baseline;gap:4px;font-size:34px;font-weight:500;letter-spacing:-.03em;margin:4px 0 2px}
+.big span{font-size:20px;color:var(--t3)}
+.big input{width:auto;field-sizing:content;min-width:2ch;background:transparent;border:0;outline:0;text-align:center;font-size:34px;font-weight:500;letter-spacing:-.03em}
+.hint{text-align:center;color:var(--t3);font-size:12px;margin-bottom:12px}
+.hint button{background:none;border:0;color:var(--lav);cursor:pointer;padding:0;text-decoration:underline dotted}
+
+/* side legend */
+.side h2{margin-bottom:8px}
+.side ol{margin:0;padding-left:18px;color:var(--t2)}
+.side li{margin:0 0 8px}
+.side li b{color:var(--t1);font-weight:500}
+
+/* ---------- WhatsApp ---------- */
+.phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center}
+.phone{width:340px;border-radius:34px;padding:10px;background:#1b1b22;border:1px solid var(--border2);box-shadow:0 30px 80px -40px #000}
+.ph-in{border-radius:26px;overflow:hidden;background:var(--wa-bg);height:690px;display:flex;flex-direction:column}
+.wa-h{display:flex;align-items:center;gap:10px;padding:12px 12px 10px;background:#202c33;color:var(--wa-t)}
+.wa-h .av{width:34px;height:34px;font-size:13px}
+.wa-h small{display:block;color:var(--wa-t2);font-size:11.5px}
+.wa-body{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;
+  background-color:var(--wa-bg);background-image:radial-gradient(rgba(255,255,255,.025) 1px,transparent 1px);background-size:14px 14px}
+.wm{max-width:86%;padding:6px 8px 4px;border-radius:9px;color:var(--wa-t);font-size:13px;line-height:1.4;white-space:pre-wrap;position:relative}
+.wm.i{align-self:flex-start;background:var(--wa-in);border-top-left-radius:2px}
+.wm.o{align-self:flex-end;background:var(--wa-out);border-top-right-radius:2px}
+.wm .tm{display:block;text-align:right;color:rgba(233,237,239,.55);font-size:10.5px;margin-top:2px}
+.wm b{font-weight:600}
+.wm .mono{font-size:12px}
+.wm .hr{display:block;border-top:1px solid rgba(255,255,255,.12);margin:5px 0}
+.wm .sh{font-family:var(--mono);font-size:12px}
+.wday{align-self:center;background:#182229;color:var(--wa-t2);font-size:11px;padding:3px 9px;border-radius:7px;margin:4px 0}
+.poll{min-width:240px;white-space:normal}
+.poll .q{font-weight:600;margin-bottom:2px}
+.poll .sel{color:var(--wa-t2);font-size:11.5px;margin-bottom:6px}
+.opt{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;padding:6px 0;cursor:pointer}
+.opt .c{width:17px;height:17px;border-radius:50%;border:2px solid var(--wa-t2)}
+.opt.on .c{border-color:var(--wa-green);background:var(--wa-green);box-shadow:inset 0 0 0 3px var(--wa-in)}
+.opt .bar{grid-column:2/4;height:4px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:3px;overflow:hidden}
+.opt .bar i{display:block;height:100%;width:0;background:var(--wa-green);transition:width .3s}
+.opt.on .bar i{width:100%}
+.opt .n{color:var(--wa-t2);font-size:11.5px}
+.wimg{width:250px;border-radius:9px;overflow:hidden;align-self:flex-start;background:var(--wa-in);padding:4px}
+.card-img{border-radius:7px;padding:14px;background:radial-gradient(120% 90% at 100% 0%,rgba(168,85,247,.35),transparent 55%),linear-gradient(160deg,#171722,#0d0d14);color:var(--t1);font-size:12px}
+.card-img .hd{display:flex;justify-content:space-between;color:var(--t3);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em}
+.card-img .bg{font-size:24px;font-weight:500;letter-spacing:-.02em;margin:6px 0 2px}
+.card-img .ln{display:flex;justify-content:space-between;margin-top:4px}
+.wa-in{display:flex;gap:6px;padding:8px;background:#0b141a}
+.wa-in div{flex:1;height:38px;border-radius:20px;background:#2a3942;color:var(--wa-t2);display:flex;align-items:center;padding:0 14px;font-size:13px}
+.wa-in span{width:38px;height:38px;border-radius:50%;background:var(--wa-green);display:grid;place-items:center}
+.wa-in svg{width:16px;height:16px;color:#fff}
+.cap{text-align:center;color:var(--t3);font-size:12px;margin-top:10px}
+
+/* rules */
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.rule{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:14px}
+.rule h2{display:flex;gap:8px;align-items:center}
+.rule p,.rule li{color:var(--t2);margin:0}
+.rule ul{margin:6px 0 0;padding-left:18px}
+.num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(168,85,247,.15);color:var(--lav);font-size:11px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--t3);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+td code{font-family:var(--mono);font-size:11.5px;color:var(--lav)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>Splitting bills &amp; settling up with Donna</h1>
+    <p>Mockup v1 for review. When you ask Donna to split a bill or record a payment, she doesn't save it straight away:
+      she shows what she understood as a <b style="color:var(--t1);font-weight:500">bill card</b> you can correct, and saves it only when you
+      press Save (web) or vote Save (WhatsApp). Everything is stored in Pakka through its Splitwise-style API.
+      The cards below are clickable: change the split, the amount or who paid.</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-s="s1">1 · Web chat: split a bill</button>
+    <button class="tab" data-s="s2">2 · Web chat: settle up &amp; balances</button>
+    <button class="tab" data-s="s3">3 · WhatsApp: your roommate</button>
+    <button class="tab" data-s="s4">4 · WhatsApp: you</button>
+    <button class="tab" data-s="s5">5 · How it works</button>
+  </div>
+
+  <!-- ===================================================== 1. split a bill -->
+  <section class="screen on" id="s1">
+    <div class="grid-chat">
+      <div class="panel">
+        <div class="chat">
+          <div class="u">groceries 1240 from DMart, I paid, split with Rahul and Priya</div>
+          <div class="bot">
+            <div class="toolcall"><span class="dot"></span><span class="nm">expense_balances</span><span class="ms">· 180 ms · read who's in Flat 402</span></div>
+            <p>Here's the bill. Check the split and save:</p>
+            <div id="billHost"></div>
+          </div>
+        </div>
+      </div>
+      <aside class="panel side">
+        <h2>What's happening</h2>
+        <ol>
+          <li><b>Donna reads your sentence</b> and fills the card: description, amount, who paid, who shares, group, category, date.</li>
+          <li><b>Nothing is saved yet.</b> The card is a draft; the model can't save it by itself.</li>
+          <li><b>You fix anything</b> right on the card: tap a name to add or remove them, switch to ₹ / % / shares for unequal splits. The total must match before Save lights up.</li>
+          <li><b>Save</b> sends one <span class="mono">create_expense</span> to Pakka (with an idempotency key, so a double tap saves once) and the card turns into a receipt with the new balances.</li>
+          <li><b>Undo</b> stays on the receipt; it deletes the bill again (Pakka keeps it restorable).</li>
+        </ol>
+        <div class="note"><b>Why a card and not just text?</b> Splits go wrong in small ways (wrong person, ₹1 rounding, who paid). One glance at the card catches it before the money is on record.</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================================================== 2. settle up & balances -->
+  <section class="screen" id="s2">
+    <div class="grid-chat">
+      <div class="panel">
+        <div class="chat">
+          <div class="u">how much do I owe in the flat?</div>
+          <div class="bot">
+            <div class="toolcall"><span class="dot"></span><span class="nm">expense_balances</span><span class="ms">· 160 ms</span></div>
+            <div class="bal">
+              <div class="bal-h"><div><b style="font-weight:500">Flat 402</b> <span class="muted">· 3 people · simplified</span></div><span class="pill">Dec 2026</span></div>
+              <div class="tiles">
+                <div class="tile"><div class="k">You'll get back</div><div class="v in">₹413</div></div>
+                <div class="tile"><div class="k">You owe</div><div class="v out">₹15,600</div></div>
+              </div>
+              <div class="flow">
+                <div class="lbl" style="margin:0">Who pays whom</div>
+                <div class="fl"><span class="who"><span class="av" style="background:#7c3aed">Y</span>You</span><span class="arrow"></span><span class="who"><span class="av" style="background:#0ea5e9">R</span>Rahul</span><b class="out">₹15,600</b></div>
+                <div class="fl"><span class="who"><span class="av" style="background:#db2777">P</span>Priya</span><span class="arrow"></span><span class="who"><span class="av" style="background:#7c3aed">Y</span>You</span><b class="in">₹413</b></div>
+              </div>
+              <div class="bars">
+                <div class="lbl" style="margin:0">Net in the group</div>
+                <div class="br"><span>Rahul</span><div class="track"><i style="left:50%;width:46%;background:var(--in)"></i></div><span class="mono in">+₹15,600</span></div>
+                <div class="br"><span>You</span><div class="track"><i style="right:50%;width:45%;background:var(--out)"></i></div><span class="mono out">−₹15,187</span></div>
+                <div class="br"><span>Priya</span><div class="track"><i style="right:50%;width:2%;background:var(--out)"></i></div><span class="mono out">−₹413</span></div>
+              </div>
+              <div class="bill-f"><span class="grow">Tap a line to record that payment</span><button class="btn sm" onclick="go('s2pay')">Settle up</button></div>
+            </div>
+          </div>
+
+          <div class="u" id="s2pay">paid Rahul 15600 for rent on UPI</div>
+          <div class="bot">
+            <p>Recording this payment. It settles your balance with Rahul in Flat 402:</p>
+            <div id="settleHost"></div>
+          </div>
+        </div>
+      </div>
+      <aside class="panel side">
+        <h2>Settle up</h2>
+        <ol>
+          <li><b>Balances first.</b> "How much do I owe" answers with a balance card, not a paragraph: the totals, the fewest payments that settle everyone, and each person's net.</li>
+          <li><b>Payment card.</b> Donna fills in who paid whom. If the amount matches what's owed she says so ("settles it fully"); if it's more or less she shows what's left.</li>
+          <li><b>Swap</b> flips the direction in one tap: the most common mistake with payments.</li>
+          <li><b>From which account</b> is your Pakka account (UPI, cash…), so your own balance in Pakka moves too. It only appears when you're the one paying or receiving.</li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================================================== 3. WhatsApp roommate -->
+  <section class="screen" id="s3">
+    <div class="phones">
+      <div>
+        <div class="phone"><div class="ph-in">
+          <div class="wa-h"><span class="av" style="background:#7c3aed">Y</span><div><b style="font-weight:500">Yashraj</b><small>online</small></div></div>
+          <div class="wa-body" id="waRoom">
+            <div class="wday">TODAY</div>
+            <div class="wm o">@donna milk and eggs 180, I paid, split between all three of us<span class="tm">9:14</span></div>
+            <div class="wm i"><b>🧾 Milk and eggs · ₹180</b>
+<span class="mono">Flat 402 · Sat 6 Dec · Groceries</span><span class="hr"></span>Paid by <b>Rahul</b> ₹180
+Split equally
+<span class="sh">  Rahul    ₹60
+  Yashraj  ₹60
+  Priya    ₹60</span><span class="hr"></span>Yashraj and Priya will owe you ₹60 each.<span class="tm">9:14</span></div>
+            <div class="wm i poll" id="poll1"><div class="q">Save this bill?</div><div class="sel">Select one</div>
+              <div class="opt" data-v="save"><span class="c"></span><span>✅ Save</span><span class="n"></span><span class="bar"><i></i></span></div>
+              <div class="opt" data-v="change"><span class="c"></span><span>✏️ Change something</span><span class="n"></span><span class="bar"><i></i></span></div>
+              <div class="opt" data-v="cancel"><span class="c"></span><span>✖️ Cancel</span><span class="n"></span><span class="bar"><i></i></span></div>
+              <span class="tm">9:14</span></div>
+          </div>
+          <div class="wa-in"><div>Message</div><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 6-6.9h-2Z"/></svg></span></div>
+        </div></div>
+        <p class="cap">Rahul's phone, chatting with your number. Tap a poll option.</p>
+      </div>
+      <aside class="panel side" style="max-width:380px">
+        <h2>On WhatsApp</h2>
+        <ol>
+          <li><b>Same bill card, as text.</b> Personal WhatsApp has no buttons, so the draft is a receipt-style message (monospace for the shares) followed by a <b>poll</b>: the same single-choice poll Donna already uses for the away menu.</li>
+          <li><b>✅ Save</b> saves it and replies with the new balance.</li>
+          <li><b>✏️ Change</b>: they just type the fix ("Priya wasn't there", "I paid 200") and Donna sends the corrected draft and a new poll.</li>
+          <li><b>Typing works too</b>: "save", "yes", "ok", "haan" save; "cancel", "no" cancel. A draft expires after 30 minutes.</li>
+          <li><b>After saving</b> Donna can send a small balance picture (made on your machine, no AI) which reads better than text for a 3-person group.</li>
+          <li><b>Only their groups</b>: Rahul's "Add shared bills" permission covers Flat 402 only, marked "added by Donna for Rahul". Set it to <i>approval</i> if you want to OK each one (tab 4).</li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================================================== 4. WhatsApp you -->
+  <section class="screen" id="s4">
+    <div class="phones">
+      <div>
+        <div class="phone"><div class="ph-in">
+          <div class="wa-h"><span class="av" style="background:linear-gradient(135deg,#800E8B,#5424A8)">D</span><div><b style="font-weight:500">Donna</b><small>your own chat</small></div></div>
+          <div class="wa-body">
+            <div class="wday">TODAY</div>
+            <div class="wm o">rent 30000 paid by Rahul, my share 16000 rest his<span class="tm">10:02</span></div>
+            <div class="wm i"><b>🧾 Rent · ₹30,000</b>
+<span class="mono">Flat 402 · Sat 6 Dec · Rent</span><span class="hr"></span>Paid by <b>Rahul</b> ₹30,000
+Exact shares
+<span class="sh">  You      ₹16,000
+  Rahul    ₹14,000</span><span class="hr"></span>You'll owe Rahul ₹16,000.
+Reply <b>1</b> save · <b>2</b> change · <b>3</b> cancel<span class="tm">10:02</span></div>
+            <div class="wm o">1<span class="tm">10:02</span></div>
+            <div class="wm i">✅ Saved <b>Rent ₹30,000</b> in Flat 402.
+Flat 402 now: you owe Rahul <b>₹15,600</b> · Priya owes you <b>₹413</b>.
+<i>Undo: reply "undo" within 10 min.</i><span class="tm">10:02</span></div>
+            <div class="wday">11:40</div>
+            <div class="wm i">🔔 <b>Rahul wants to add a bill</b> (needs your OK)
+🧾 Wifi · ₹999 · Flat 402
+Paid by Rahul · split equally (₹333 each)
+Reply <b>approve B7</b> or <b>reject B7</b><span class="tm">11:40</span></div>
+            <div class="wm o">approve B7<span class="tm">11:41</span></div>
+            <div class="wm i">✅ Saved Wifi ₹999. I told Rahul.<span class="tm">11:41</span></div>
+            <div class="wimg"><div class="card-img">
+              <div class="hd"><span>Flat 402</span><span>6 Dec</span></div>
+              <div class="bg">You owe ₹15,520 net</div>
+              <div class="ln"><span>→ Rahul</span><b style="color:#FB923C">₹15,933</b></div>
+              <div class="ln"><span>← Priya</span><b style="color:#34D399">₹413</b></div>
+            </div><span class="tm" style="display:block;text-align:right;color:rgba(233,237,239,.55);font-size:10.5px;padding:2px 4px">11:41</span></div>
+          </div>
+          <div class="wa-in"><div>Message</div><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 6-6.9h-2Z"/></svg></span></div>
+        </div></div>
+        <p class="cap">Your own phone: your chat with Donna (owner chat).</p>
+      </div>
+      <aside class="panel side" style="max-width:380px">
+        <h2>From your phone</h2>
+        <ol>
+          <li><b>Same draft, numbered replies.</b> In your own chat Donna uses 1 / 2 / 3 (a poll also works; numbers are faster for you).</li>
+          <li><b>Saved reply</b> shows the group's new position, so you never need to open the app just to check.</li>
+          <li><b>Undo</b> by replying "undo" within 10 minutes.</li>
+          <li><b>Roommate bills on approval</b> come to you like other approvals (<span class="mono">approve B7</span> / <span class="mono">reject B7</span>, or Inbox → Approvals on the web), with the full split, so you see exactly what you're agreeing to.</li>
+          <li><b>Balance picture</b> after a change: a small card drawn on your machine (no AI, no cost), which WhatsApp shows inline.</li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================================================== 5. rules -->
+  <section class="screen" id="s5">
+    <div class="rules">
+      <div class="rule"><h2><span class="num">1</span>Draft, then save</h2>
+        <p>Adding a bill or a payment always goes through a draft you confirm, in every chat. The model fills the draft; only your Save (button, poll vote, "1", "save") writes to Pakka. Reads (balances, lists) answer straight away.</p></div>
+      <div class="rule"><h2><span class="num">2</span>The maths is code, not the model</h2>
+        <p>Donna's code turns names into Pakka people and splits amounts into exact paise (₹1,240 ÷ 3 = 413.34 + 413.33 + 413.33). The card never shows a total that doesn't add up, and Save stays off until it does.</p></div>
+      <div class="rule"><h2><span class="num">3</span>When she isn't sure, she asks</h2>
+        <ul><li>Unknown name: "Who's Amit? Add him to Flat 402?"</li><li>Two Rahuls: "Rahul Sharma or Rahul Jain?"</li><li>No group said and you're in several: the card shows a group picker.</li><li>No amount: she asks instead of guessing.</li></ul></div>
+      <div class="rule"><h2><span class="num">4</span>Roommates stay in their lane</h2>
+        <p>On their turn "me" means them, the bill must include them, and only groups they're in. With the permission on <i>approval</i>, their confirmed draft becomes an approval for you; you see the same card.</p></div>
+      <div class="rule"><h2><span class="num">5</span>Never twice</h2>
+        <p>Each draft has an id; saving sends it as Pakka's idempotency key. A double tap, a second poll vote or a retry after a network blip saves one bill.</p></div>
+      <div class="rule"><h2><span class="num">6</span>Undo and edits</h2>
+        <p>Undo for 10 minutes after saving (delete, restorable in Pakka). Editing or deleting older bills keeps the existing approval rule: you always confirm.</p></div>
+    </div>
+
+    <div class="panel" style="margin-top:18px">
+      <h3>What changes in the code (for after you approve this)</h3>
+      <table>
+        <tr><th>Piece</th><th>Change</th></tr>
+        <tr><td>Tools</td><td><code>add_shared_expense</code> / <code>settle_up</code> return a <b>draft</b> (stored in SQLite with an id and 30 min expiry) instead of saving. New route <code>POST /api/v1/expense-drafts/{id}/save</code> (and <code>/cancel</code>, <code>/undo</code>) does the <code>create_expense</code> call.</td></tr>
+        <tr><td>Web chat</td><td><code>Chat.tsx</code> gets a <code>BillCard</code> (like the picture and file cards): editable people, split modes, totals check, Save → receipt with balances. <code>BalanceCard</code> for <code>expense_balances</code>.</td></tr>
+        <tr><td>WhatsApp / Telegram</td><td>The draft as a formatted message + <code>send_menu</code> poll (WhatsApp) or numbered text (owner chat, Telegram). The vote / reply is parsed in code, like <code>approve CODE</code>, with no model call.</td></tr>
+        <tr><td>Approvals</td><td>A roommate's confirmed draft with the permission on <i>approval</i> becomes an approval row (<code>B7</code>) showing the full split.</td></tr>
+        <tr><td>Balance picture</td><td>Optional: a PNG drawn with Pillow from the balances (no AI), sent after saving on WhatsApp.</td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---------------------------------------------------------------- tabs
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === t.dataset.s));
+  document.querySelectorAll(".screen.on .wa-body").forEach(b => b.scrollTop = b.scrollHeight);  // like WhatsApp: newest at the bottom
+});
+function go(id){ document.getElementById(id).scrollIntoView({behavior:"smooth",block:"center"}); }
+
+const PEOPLE = [
+  {id:"me", name:"You", full:"Yashraj", c:"#7c3aed"},
+  {id:"r", name:"Rahul", full:"Rahul", c:"#0ea5e9"},
+  {id:"p", name:"Priya", full:"Priya", c:"#db2777"},
+  {id:"a", name:"Amit", full:"Amit", c:"#16a34a"},
+];
+const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
+const av = p => `<span class="av" style="background:${p.c}">${p.full[0]}</span>`;
+const rs = paise => "₹" + (paise/100).toLocaleString("en-IN", {minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2});
+const ICON_BILL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>`;
+const ICON_OK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 5 5 9-10"/></svg>`;
+const ICON_SWAP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg>`;
+
+function equal(total, n){ const b = Math.floor(total/n), x = total - b*n; return Array.from({length:n}, (_, i) => b + (i < x ? 1 : 0)); }
+function byWeights(total, w){ // largest remainder
+  const sum = w.reduce((a,b)=>a+b,0); if (!sum) return w.map(()=>0);
+  const raw = w.map(x => total*x/sum), fl = raw.map(Math.floor); let left = total - fl.reduce((a,b)=>a+b,0);
+  raw.map((r,i)=>[r-fl[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,left).forEach(([,i])=>fl[i]++); return fl;
+}
+
+// ---------------------------------------------------------------- bill card
+const bill = {desc:"Groceries · DMart", total:124000, payer:"me", people:["me","r","p"], mode:"equal", vals:{me:"",r:"",p:"",a:""}, saved:false};
+
+function owed(){
+  const ids = bill.people, t = bill.total;
+  if (bill.mode === "equal") return Object.fromEntries(ids.map((id,i)=>[id, equal(t, ids.length)[i]]));
+  const v = ids.map(id => parseFloat(bill.vals[id]) || 0);
+  if (bill.mode === "exact") return Object.fromEntries(ids.map((id,i)=>[id, Math.round(v[i]*100)]));
+  if (bill.mode === "percent") { const s = v.reduce((a,b)=>a+b,0); if (Math.abs(s-100) > 1e-9) return Object.fromEntries(ids.map((id,i)=>[id, Math.round(t*v[i]/100)])); return Object.fromEntries(ids.map((id,i)=>[id, byWeights(t, v)[i]])); }
+  return Object.fromEntries(ids.map((id,i)=>[id, byWeights(t, v)[i]]));
+}
+function check(o){
+  if (bill.people.length < 2) return [false, "Pick at least two people"];
+  if (!(bill.total > 0)) return [false, "Enter the amount"];
+  if (bill.mode === "percent") { const s = bill.people.reduce((a,id)=>a+(parseFloat(bill.vals[id])||0),0); return Math.abs(s-100) < 1e-9 ? [true, "100% · adds up"] : [false, `${+s.toFixed(2)}% of 100%`]; }
+  const s = Object.values(o).reduce((a,b)=>a+b,0);
+  if (bill.mode === "shares" && !s) return [false, "Give each person some shares"];
+  return s === bill.total ? [true, `${rs(s)} · adds up`] : [false, `${rs(s)} of ${rs(bill.total)} · ${rs(Math.abs(bill.total-s))} ${s < bill.total ? "left" : "too much"}`];
+}
+function effectText(o){
+  const lines = bill.people.filter(id => id !== bill.payer && o[id]).map(id => `${P[id].name} owes ${bill.payer === "me" ? "you" : P[bill.payer].name} <b>${rs(o[id])}</b>`);
+  if (bill.payer !== "me" && o.me) lines.unshift(`You owe ${P[bill.payer].name} <b>${rs(o.me)}</b>`);
+  return lines.join(" · ") + (o.me ? ` · your spending +${rs(o.me)}` : "");
+}
+function renderBill(){
+  const host = document.getElementById("billHost");
+  if (bill.saved) return;
+  const o = owed(), [ok, msg] = check(o);
+  host.innerHTML = `
+  <div class="bill">
+    <div class="bill-h">
+      <div class="bill-ic">${ICON_BILL}</div>
+      <div class="bill-t"><input id="bDesc" value="${bill.desc}" aria-label="Description">
+        <div class="bill-sub"><span class="pill">🏠 Flat 402 ▾</span><span class="pill">🛒 Groceries ▾</span><span class="pill">Today ▾</span></div></div>
+      <div class="amt"><span>₹</span><input id="bAmt" inputmode="decimal" value="${(bill.total/100).toString()}" aria-label="Amount"></div>
+    </div>
+    <div class="bill-sec">
+      <div class="lbl">Paid by</div>
+      <div class="chips">${bill.people.concat(bill.people.includes(bill.payer)?[]:[bill.payer]).map(id => `<button class="chip ${bill.payer===id?"on":""}" data-payer="${id}">${av(P[id])}${P[id].name}</button>`).join("")}</div>
+    </div>
+    <div class="bill-sec">
+      <div class="lbl"><span>Split between</span>
+        <span class="seg">${[["equal","Equally"],["exact","₹"],["percent","%"],["shares","Shares"]].map(([m,l]) => `<button data-mode="${m}" class="${bill.mode===m?"on":""}">${l}</button>`).join("")}</span></div>
+      <div class="chips" style="margin-bottom:8px">${PEOPLE.map(p => `<button class="chip ${bill.people.includes(p.id)?"on":""}" data-person="${p.id}">${av(p)}${p.name}</button>`).join("")}</div>
+      ${bill.people.map(id => `
+        <div class="row">${av(P[id])}<span class="nm">${P[id].name}${id===bill.payer?` <span class="paid">· paid ${rs(bill.total)}</span>`:""}</span>
+          <span class="mono muted" style="font-size:12px">${bill.mode==="equal"?"":rs(o[id]||0)}</span>
+          <input data-val="${id}" ${bill.mode==="equal"?"readonly":""} placeholder="${bill.mode==="percent"?"%":bill.mode==="shares"?"shares":"₹"}" value="${bill.mode==="equal"?rs(o[id]):bill.vals[id]}"></div>`).join("")}
+      <div class="sum"><span class="muted">Total</span><span class="${ok?"okk":"bad"}">${ok?"✓ ":""}${msg}</span></div>
+    </div>
+    ${ok ? `<div class="effect">${ICON_OK}<span>${effectText(o)}</span></div>` : ""}
+    <div class="bill-f"><span class="grow">Draft · not saved yet</span><button class="btn ghost" id="bCancel">Cancel</button><button class="btn primary" id="bSave" ${ok?"":"disabled"}>Save to Pakka</button></div>
+  </div>`;
+  host.querySelector("#bDesc").oninput = e => bill.desc = e.target.value;
+  host.querySelector("#bAmt").onchange = e => { const v = parseFloat(String(e.target.value).replace(/[₹,\s]/g,"")); bill.total = isNaN(v) ? 0 : Math.round(v*100); renderBill(); };
+  host.querySelectorAll("[data-payer]").forEach(b => b.onclick = () => { bill.payer = b.dataset.payer; renderBill(); });
+  host.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+    bill.mode = b.dataset.mode; const o2 = Object.fromEntries(bill.people.map((id,i)=>[id, equal(bill.total, bill.people.length)[i]]));
+    bill.people.forEach(id => bill.vals[id] = bill.mode==="exact" ? (o2[id]/100).toFixed(2) : bill.mode==="percent" ? (100/bill.people.length).toFixed(2).replace(/\.00$/,"") : bill.mode==="shares" ? "1" : "");
+    if (bill.mode==="percent" && bill.people.length===3) { bill.vals[bill.people[0]]="33.34"; bill.vals[bill.people[1]]="33.33"; bill.vals[bill.people[2]]="33.33"; }
+    renderBill();
+  });
+  host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => {
+    const id = b.dataset.person; bill.people = bill.people.includes(id) ? bill.people.filter(x => x !== id) : PEOPLE.map(p=>p.id).filter(x => bill.people.includes(x) || x === id);
+    if (!bill.people.includes(bill.payer) && bill.people.length) bill.payer = bill.people.includes("me") ? "me" : bill.people[0];
+    renderBill();
+  });
+  host.querySelectorAll("[data-val]").forEach(i => i.onchange = e => { bill.vals[i.dataset.val] = e.target.value; renderBill(); });
+  host.querySelector("#bCancel").onclick = () => { host.innerHTML = `<p class="muted appear">Cancelled · nothing was saved.</p><button class="btn sm" onclick="bill.saved=false;renderBill()">Show the draft again</button>`; };
+  host.querySelector("#bSave").onclick = () => saveBill(o);
+}
+function saveBill(o){
+  bill.saved = true;
+  const host = document.getElementById("billHost");
+  host.innerHTML = `
+  <div class="toolcall appear"><span class="dot"></span><span class="nm">create_expense</span><span class="ms">· Pakka · 140 ms</span></div>
+  <div class="receipt appear">
+    <div class="top"><span class="tick">${ICON_OK}</span><div style="flex:1"><b style="font-weight:500">${bill.desc}</b> <span class="muted">· ${rs(bill.total)} · Flat 402 · today</span><div class="muted" style="font-size:12px">Saved in Pakka · paid by ${P[bill.payer].name}</div></div></div>
+    <div class="lines">${bill.people.map(id => `<span class="k">${P[id].name}</span><span class="mono">${rs(o[id])}</span>`).join("")}</div>
+    <div class="effect" style="margin:12px -16px -2px;border-radius:0">${ICON_OK}<span>${effectText(o)}</span></div>
+    <div class="acts"><button class="btn sm" id="bUndo">Undo</button><button class="btn sm ghost" onclick="document.querySelector('[data-s=s2]').click()">See Flat 402 balances</button><span class="muted" style="margin-left:auto;font-size:11.5px;align-self:center">Undo for 10 min</span></div>
+  </div>`;
+  host.querySelector("#bUndo").onclick = () => { bill.saved = false; renderBill(); };
+}
+renderBill();
+
+// ---------------------------------------------------------------- settle card
+const st = {from:"me", to:"r", amount:1560000, owed:1560000, via:"UPI · HDFC", saved:false};
+function renderSettle(){
+  const host = document.getElementById("settleHost");
+  if (st.saved) return;
+  const meFrom = st.from === "me", rel = st.amount === st.owed && meFrom && st.to === "r";
+  const hint = !(meFrom && st.to === "r") ? `⚠ But <b>you</b> owe Rahul ${rs(st.owed)}. Did you mean the other way? Tap ⇄`
+    : rel ? "Settles it fully · you'll be square with Rahul in Flat 402"
+    : st.amount < st.owed ? `${rs(st.owed - st.amount)} will still be left · <button id="sFull">pay all ${rs(st.owed)}</button>`
+    : `${rs(st.amount - st.owed)} more than you owe · Rahul will owe you that`;
+  host.innerHTML = `
+  <div class="settle">
+    <div class="lbl"><span>Payment · Flat 402</span><span class="pill">Today ▾</span></div>
+    <div class="pair">
+      <div class="person">${av(P[st.from])}<b style="font-weight:500">${P[st.from].name}</b><small>pays</small></div>
+      <button class="swap" id="sSwap" title="Swap who paid">${ICON_SWAP}</button>
+      <div class="person">${av(P[st.to])}<b style="font-weight:500">${P[st.to].name}</b><small>receives</small></div>
+    </div>
+    <div class="big"><span>₹</span><input id="sAmt" inputmode="decimal" value="${(st.amount/100).toLocaleString("en-IN")}"></div>
+    <div class="hint">${hint}</div>
+    ${meFrom || st.to==="me" ? `<div class="bill-sec" style="margin:0 -16px;padding:10px 16px"><div class="lbl" style="margin-bottom:5px">${meFrom?"From your account":"Into your account"}</div><div class="chips">${["UPI · HDFC","Cash","SBI savings"].map(v=>`<button class="chip ${st.via===v?"on":""}" data-via="${v}" style="padding-left:10px">${v}</button>`).join("")}</div></div>` : ""}
+    <div class="bill-f" style="margin:0 -16px -16px"><span class="grow">Draft · not saved yet</span><button class="btn ghost" onclick="this.closest('.settle').outerHTML='<p class=muted>Cancelled.</p>'">Cancel</button><button class="btn primary" id="sSave" ${st.amount>0?"":"disabled"}>Record payment</button></div>
+  </div>`;
+  host.querySelector("#sSwap").onclick = () => { [st.from, st.to] = [st.to, st.from]; renderSettle(); };
+  host.querySelector("#sAmt").onchange = e => { const v = parseFloat(String(e.target.value).replace(/[₹,\s]/g,"")); st.amount = isNaN(v)?0:Math.round(v*100); renderSettle(); };
+  const f = host.querySelector("#sFull"); if (f) f.onclick = () => { st.amount = st.owed; renderSettle(); };
+  host.querySelectorAll("[data-via]").forEach(b => b.onclick = () => { st.via = b.dataset.via; renderSettle(); });
+  host.querySelector("#sSave").onclick = () => {
+    st.saved = true;
+    const left = st.owed - (st.from==="me"&&st.to==="r" ? st.amount : -st.amount);
+    host.innerHTML = `<div class="toolcall appear"><span class="dot"></span><span class="nm">create_expense</span><span class="ms">· payment · 120 ms</span></div>
+    <div class="receipt appear"><div class="top"><span class="tick">${ICON_OK}</span><div><b style="font-weight:500">${P[st.from].name} paid ${P[st.to].name === "You" ? "you" : P[st.to].name} ${rs(st.amount)}</b><div class="muted" style="font-size:12px">${st.via} · Flat 402 · today</div></div></div>
+    <div class="effect" style="margin:12px -16px -14px;border-radius:0 0 16px 16px">${ICON_OK}<span>${left === 0 ? "You and Rahul are settled up in Flat 402. 🤝" : left > 0 ? `You still owe Rahul <b>${rs(left)}</b>` : `Rahul now owes you <b>${rs(-left)}</b>`}</span></div></div>`;
+  };
+}
+renderSettle();
+
+// ---------------------------------------------------------------- WhatsApp poll
+document.querySelectorAll("#poll1 .opt").forEach(o => o.onclick = () => {
+  const poll = document.getElementById("poll1");
+  if (poll.dataset.done) return; poll.dataset.done = 1;
+  o.classList.add("on"); o.querySelector(".n").textContent = "1";
+  const body = document.getElementById("waRoom");
+  const add = (cls, html, delay) => setTimeout(() => { const d = document.createElement("div"); d.className = cls + " appear"; d.innerHTML = html; body.appendChild(d); body.scrollTop = body.scrollHeight; }, delay);
+  const v = o.dataset.v;
+  if (v === "save") {
+    add("wm i", `✅ Saved <b>Milk and eggs ₹180</b> in Flat 402 (added by Donna for you).\nYashraj owes you <b>₹60</b> · Priya owes you <b>₹60</b>.\n<i>Undo: reply "undo" within 10 min.</i><span class="tm">9:15</span>`, 500);
+    add("wimg", `<div class="card-img"><div class="hd"><span>Flat 402 · Rahul</span><span>6 Dec</span></div><div class="bg" style="color:#34D399">You get back ₹120</div><div class="ln"><span>← Yashraj</span><b>₹60</b></div><div class="ln"><span>← Priya</span><b>₹60</b></div></div>`, 1100);
+  } else if (v === "change") {
+    add("wm i", `Sure, what should change? E.g. "Priya wasn't there", "I paid 200", "Yashraj pays 100".<span class="tm">9:15</span>`, 500);
+    add("wm o", `priya wasn't there<span class="tm">9:16</span>`, 1300);
+    add("wm i", `<b>🧾 Milk and eggs · ₹180</b>\n<span class="mono">Flat 402 · Sat 6 Dec · Groceries</span><span class="hr"></span>Paid by <b>Rahul</b> ₹180\nSplit equally\n  Rahul    ₹90\n  Yashraj  ₹90<span class="hr"></span>Yashraj will owe you ₹90.\nVote again below 👇<span class="tm">9:16</span>`, 2000);
+  } else {
+    add("wm i", `Cancelled · nothing was saved.<span class="tm">9:15</span>`, 500);
+  }
+});
+</script>
+</body>
+</html>

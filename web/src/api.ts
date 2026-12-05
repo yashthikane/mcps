@@ -47,7 +47,7 @@ export interface Connection {
   name: string;
   icon: string;
   source: string;
-  setup: "google" | "notion" | "images" | "jira" | "mcp" | null;
+  setup: "google" | "notion" | "images" | "jira" | "pakka" | "mcp" | null;
   state: ConnState;
   auth_state?: ConnState;
   detail: string;
@@ -412,6 +412,23 @@ export class ApiError extends Error {
   }
 }
 
+/* ---------- Pakka bills (drafts the person confirms) ---------- */
+export type DraftUser = { id: string; name: string; paid: number; owed: number };  // paise
+export type ExpenseDraft = {
+  id: string; kind: "bill" | "payment"; status: "draft" | "waiting" | "saving" | "saved" | "cancelled" | "superseded" | "expired" | "undone";
+  description: string; cost: number; date: string; category: string; group: { id: string; name: string } | null;
+  mode: "equal" | "exact" | "percent" | "shares" | "payment"; who: string; people: { id: string; name: string }[];
+  users: DraftUser[]; notes: string; effect: string[]; after: string[]; result: string; expense_id: string | null;
+  approval_id: string | null; contact_id: string | null; expires_at: number; saved_at: number | null; can_undo: boolean;
+};
+export type DraftEdits = { description?: string; date?: string; cost?: number; paid?: Record<string, number>; owed?: Record<string, number>; mode?: string };
+export type PakkaBalances = {
+  me: string; get_back: number; owe: number;
+  friends: { id: string; name: string; net: number }[];
+  groups: { id: string; name: string; type: string; simplified: boolean; members: { id: string; name: string; net: number }[];
+    debts: { from: string; to: string; from_name: string; to_name: string; amount: number }[] }[];
+};
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -439,6 +456,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
+  expenseDraft: (id: string) => request<ExpenseDraft>("GET", `/expense-drafts/${id}`),
+  saveDraft: (id: string, edits?: DraftEdits) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/save`, { edits: edits ?? null }),
+  cancelDraft: (id: string) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/cancel`),
+  undoDraft: (id: string) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/undo`),
+  pakkaBalances: () => request<PakkaBalances>("GET", "/pakka/balances"),
   health: () => request<Health>("GET", "/health"),
   conversations: (q = "") => request<Conversation[]>("GET", `/conversations${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   createConversation: () => request<Conversation>("POST", "/conversations"),
@@ -470,6 +492,8 @@ export const api = {
   connectJira: (site: string, email: string, token: string) =>
     request<{ ok: boolean; site: string; name: string; projects: JiraProject[] }>("POST", "/connections/jira", { site, email, token }),
   disconnectJira: () => request("DELETE", "/connections/jira"),
+  connectPakka: (url: string, key: string) => request<{ ok: boolean; url: string; name: string }>("POST", "/connections/pakka", { url, key }),
+  disconnectPakka: () => request("DELETE", "/connections/pakka"),
   jiraProjects: () => request<{ projects: JiraProject[]; shared: string[] }>("GET", "/jira/projects"),
   testServer: (cfg: ServerConfig) => request<{ ok: boolean; tools: ToolInfo[] }>("POST", "/mcp-servers/test", cfg),
   addServer: (cfg: ServerConfig) => request<{ id: string; state: string; error: string }>("POST", "/mcp-servers", cfg),

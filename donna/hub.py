@@ -44,18 +44,21 @@ BUILTIN = [
     {"id": "jira", "name": "Jira", "icon": "jira", "source": "Atlassian Cloud · built-in", "setup": "jira",
      "tools": ["list_jira_projects", "search_jira_issues", "get_jira_issue", "my_jira_issues", "add_jira_comment",
                "move_jira_issue"]},
+    {"id": "pakka", "name": "Pakka expenses", "icon": "wallet", "source": "Your Pakka server · built-in", "setup": "pakka",
+     "tools": ["expense_balances", "list_shared_expenses", "update_shared_expense", "delete_shared_expense",
+               "add_expense_person"]},  # + add_shared_expense / settle_up (drafts, runtime_tools)
 ]
 TOOL_GROUP = {t: c["id"] for c in BUILTIN for t in c["tools"]}
 
 # Built-in tools that send, change or delete something always wait for the user's approval.
 CONFIRM = {"send_email", "reply_email", "forward_email", "send_draft", "delete_email",
            "create_event", "update_event", "delete_event", "delete_page", "cancel_scheduled_task",
-           "add_jira_comment", "move_jira_issue"}
+           "add_jira_comment", "move_jira_issue", "update_shared_expense", "delete_shared_expense"}
 # Built-in tools that change something but don't need approval in manual mode. Plan mode hides
 # these and CONFIRM: it may only read.
 WRITES = CONFIRM | {"mark_email", "create_draft", "create_page", "update_page_title", "append_text_to_page",
                     "schedule_task", "snooze_scheduled_task", "generate_image", "create_document",
-                    "upload_to_drive"}
+                    "upload_to_drive", "add_expense_person"}
 # External tools whose names look like writes get the same treatment.
 WRITE_WORDS = re.compile(r"(write|edit|delete|remove|move|rename|commit|push|drop|insert|update|create|send|post|put|exec|run)", re.I)
 

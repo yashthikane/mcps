@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Donna · The House · ideas for the roommate expense manager</title>
+<style>
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-500-normal.woff2") format("woff2");font-weight:500}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-600-normal.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Geist Mono";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-mono@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+:root{
+  --bg:#08090D; --surface:#101018; --elev:#171722; --hover:#20202D; --panel:#0B0C12;
+  --primary:#800E8B; --accent:#5424A8; --bright:#A855F7; --lav:#C9A7FF;
+  --t1:#F5F5F8; --t2:#A5A5B5; --t3:#777786;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14);
+  --ok:#34D399; --warn:#FBBF24; --err:#F87171; --blue:#93C5FD; --sw:#5BC5A7;
+  --mono:"Geist Mono",ui-monospace,Consolas,monospace; --ease:cubic-bezier(.2,.8,.2,1);
+  --wa-bg:#0b141a; --wa-in:#202c33; --wa-out:#005c4b; --wa-t:#e9edef; --wa-t2:#8696a0;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--t1);font:14px/1.6 "Geist",system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--lav)}
+code,.mono{font-family:var(--mono);font-size:12px}
+code{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:5px;padding:0 5px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+section{padding:64px 0 8px}
+.eyebrow{font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--bright);margin:0 0 12px}
+h2{font-size:28px;font-weight:500;letter-spacing:-.025em;margin:0 0 8px;line-height:1.2}
+.lead{color:var(--t2);max-width:760px;margin:0 0 28px;font-size:15px}
+.muted{color:var(--t3)}
+
+/* ---------- nav ---------- */
+nav{position:sticky;top:0;z-index:20;background:rgba(8,9,13,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+nav .wrap{display:flex;align-items:center;gap:6px;height:52px;overflow-x:auto}
+nav .brand{display:flex;align-items:center;gap:9px;font-weight:600;margin-right:14px;white-space:nowrap}
+.orb{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0dcff 0,#a855f7 35%,#5424a8 70%,#2a1052 100%);box-shadow:0 0 18px rgba(168,85,247,.55)}
+nav a{color:var(--t2);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:99px;white-space:nowrap}
+nav a:hover{background:var(--elev);color:var(--t1)}
+
+/* ---------- hero ---------- */
+.hero{position:relative;padding:86px 0 40px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-40% -10% auto;height:620px;background:radial-gradient(ellipse at 30% 40%,rgba(128,14,139,.35),transparent 60%),radial-gradient(ellipse at 75% 30%,rgba(84,36,168,.35),transparent 60%);filter:blur(10px);pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+.hero h1{font-size:54px;line-height:1.02;letter-spacing:-.04em;font-weight:500;margin:0 0 18px}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,#f0dcff,#a855f7 55%,#5BC5A7);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--t2);font-size:16px;max-width:560px;margin:0 0 22px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:99px;border:1px solid var(--border2);background:rgba(16,16,24,.7);font-size:12px;color:var(--t2)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
+.thesis{border:1px solid var(--border2);border-radius:20px;background:linear-gradient(160deg,rgba(23,23,34,.95),rgba(11,12,18,.95));padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.thesis h3{margin:0 0 14px;font-size:13px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.08em}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split div{border-radius:14px;padding:14px;border:1px solid var(--border)}
+.split .sw{background:rgba(91,197,167,.07);border-color:rgba(91,197,167,.25)}
+.split .dn{background:rgba(168,85,247,.08);border-color:rgba(168,85,247,.3)}
+.split b{display:block;font-weight:500;margin-bottom:4px}
+.split ul{margin:0;padding-left:16px;color:var(--t2);font-size:12.5px}
+.thesis .foot{margin-top:12px;font-size:12.5px;color:var(--t2)}
+
+/* ---------- reality ---------- */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:900px){.cards3{grid-template-columns:1fr}}
+.rc{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:18px}
+.rc .tag{font:500 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:6px;display:inline-block;margin-bottom:10px}
+.tag.today{background:rgba(248,113,113,.12);color:#fca5a5}
+.tag.fix{background:rgba(52,211,153,.12);color:#6ee7b7}
+.tag.api{background:rgba(147,197,253,.12);color:var(--blue)}
+.rc h4{margin:0 0 6px;font-size:15px;font-weight:500}
+.rc p{margin:0;color:var(--t2);font-size:13px}
+
+/* ---------- demo ---------- */
+.demo{display:grid;grid-template-columns:260px 1fr;gap:26px;align-items:start}
+@media(max-width:900px){.demo{grid-template-columns:1fr}}
+.scen{display:flex;flex-direction:column;gap:6px}
+.scen button{all:unset;cursor:pointer;padding:11px 13px;border-radius:12px;border:1px solid var(--border);background:var(--surface);transition:.2s var(--ease)}
+.scen button b{display:block;font-weight:500;font-size:13.5px}
+.scen button span{font-size:12px;color:var(--t3)}
+.scen button:hover{border-color:var(--border2)}
+.scen button.on{border-color:rgba(168,85,247,.55);background:linear-gradient(160deg,rgba(84,36,168,.22),rgba(16,16,24,1))}
+.stage{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}
+.stage>*,.demo>*{min-width:0}
+@media(max-width:1000px){.stage{grid-template-columns:1fr}}
+.phone{border-radius:30px;border:1px solid var(--border2);background:#05070a;padding:9px;box-shadow:0 30px 70px rgba(0,0,0,.5)}
+.wa{border-radius:23px;overflow:hidden;background:var(--wa-bg);height:600px;display:flex;flex-direction:column}
+.wa-top{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#1f2c34;color:var(--wa-t)}
+.wa-top .av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#ef4444);display:grid;place-items:center;font-weight:600;font-size:13px}
+.wa-top small{display:block;color:var(--wa-t2);font-size:11px}
+.wa-body{flex:1;overflow-y:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;background:radial-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/16px 16px,var(--wa-bg)}
+.m{max-width:84%;padding:6px 9px 4px;border-radius:9px;color:var(--wa-t);font-size:13px;line-height:1.4;position:relative;opacity:0;transform:translateY(6px);animation:in .35s var(--ease) forwards}
+@keyframes in{to{opacity:1;transform:none}}
+.m.i{align-self:flex-start;background:var(--wa-in);border-top-left-radius:2px}
+.m.o{align-self:flex-end;background:var(--wa-out);border-top-right-radius:2px}
+.m .who{font-size:11.5px;font-weight:600;margin-bottom:1px}
+.m .who.r{color:#fbbf24}.m .who.y{color:#7dd3fc}.m .who.d{color:#d8b4fe}
+.m .tm{display:block;text-align:right;font-size:10px;color:var(--wa-t2);margin-top:1px}
+.m .q{border-left:3px solid #fbbf24;background:rgba(0,0,0,.2);border-radius:5px;padding:4px 7px;margin:2px 0 5px;font-size:12px;color:var(--wa-t2)}
+.react{position:absolute;bottom:-11px;right:6px;background:#2a3942;border-radius:99px;padding:0 5px;font-size:12px;border:2px solid var(--wa-bg)}
+.poll .pq{font-weight:500;margin-bottom:6px}
+.poll .opt{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.06);font-size:12.5px}
+.poll .opt i{width:15px;height:15px;border-radius:50%;border:2px solid var(--wa-t2);flex:none}
+.poll .opt.v i{background:#00a884;border-color:#00a884}
+.poll .opt .bar{flex:1}
+.poll small{color:var(--wa-t2);font-size:10.5px}
+.shot{width:150px;border-radius:8px;overflow:hidden;background:#fff;color:#111;font-size:10.5px;margin-bottom:4px}
+.shot .h{background:#5f259f;color:#fff;padding:7px 8px;font-weight:600}
+.shot .b{padding:8px}
+.shot .amt{font-size:20px;font-weight:700;margin:2px 0}
+.shot .g{color:#16a34a;font-weight:600}
+.voice{display:flex;align-items:center;gap:8px;width:200px}
+.voice .pl{width:0;height:0;border-left:9px solid var(--wa-t2);border-top:6px solid transparent;border-bottom:6px solid transparent}
+.voice .wv{flex:1;height:18px;background:repeating-linear-gradient(90deg,var(--wa-t2) 0 2px,transparent 2px 5px);mask:linear-gradient(90deg,#000 0,#000 100%);opacity:.7;clip-path:polygon(0 40%,8% 10%,16% 60%,24% 20%,32% 70%,40% 0,48% 50%,56% 15%,64% 80%,72% 30%,80% 55%,88% 20%,100% 45%,100% 100%,0 100%)}
+.upi{display:inline-block;margin-top:5px;padding:6px 10px;border-radius:7px;background:rgba(0,168,132,.18);color:#6ee7b7;font-weight:500;font-size:12.5px}
+.qr{width:96px;height:96px;margin:4px 0;border-radius:6px;background:#fff;padding:6px}
+.qr div{width:100%;height:100%;background:conic-gradient(#000 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/14px 14px;position:relative}
+.qr div::before,.qr div::after{content:"";position:absolute;width:24px;height:24px;border:5px solid #000;background:#fff;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 9px #000}
+.qr div::before{top:0;left:0}.qr div::after{bottom:0;right:0}
+.wa-in{display:flex;gap:6px;padding:8px;background:#1f2c34}
+.wa-in div{flex:1;height:34px;border-radius:99px;background:#2a3942;color:var(--wa-t2);font-size:12px;display:flex;align-items:center;padding:0 14px}
+
+.inside{border:1px solid var(--border);border-radius:18px;background:var(--panel);padding:18px}
+.inside h4{margin:0 0 4px;font-size:15px;font-weight:500}
+.inside .sub{color:var(--t3);font-size:12.5px;margin:0 0 14px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;padding:9px 11px;border-radius:11px;background:var(--surface);border:1px solid var(--border);font-size:12.8px;color:var(--t2);opacity:0;animation:in .35s var(--ease) forwards}
+.steps li .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:500 11px/1 var(--mono);background:var(--elev);color:var(--t1)}
+.steps li b{color:var(--t1);font-weight:500}
+.cost{font:11px/1.3 var(--mono);color:var(--t3);white-space:nowrap;text-align:right}
+.cost.z{color:var(--ok)}
+.json{margin-top:12px;font:11.5px/1.55 var(--mono);background:#07080c;border:1px solid var(--border);border-radius:12px;padding:12px;color:#c4c4d4;white-space:pre;overflow-x:auto}
+.json .k{color:var(--lav)}.json .s{color:#86efac}.json .nu{color:#fcd34d}.json .c{color:var(--t3)}
+
+/* ---------- ideas ---------- */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:-8px 0 20px}
+.filters button{all:unset;cursor:pointer;height:30px;padding:0 12px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2);font-size:12.5px}
+.filters button.on{border-color:rgba(168,85,247,.55);color:var(--t1);background:var(--elev)}
+.ideas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:1000px){.ideas{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.ideas{grid-template-columns:1fr}}
+.idea{position:relative;border:1px solid var(--border);border-radius:18px;background:linear-gradient(180deg,var(--surface),var(--panel));padding:18px 18px 16px;transition:.25s var(--ease);overflow:hidden}
+.idea:hover{transform:translateY(-3px);border-color:rgba(168,85,247,.4);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.idea::after{content:"";position:absolute;inset:auto -40px -60px auto;width:140px;height:140px;border-radius:50%;background:var(--glow,rgba(168,85,247,.12));filter:blur(30px);pointer-events:none}
+.idea .ic{font-size:22px;margin-bottom:10px}
+.idea h4{margin:0 0 6px;font-size:15.5px;font-weight:500;letter-spacing:-.01em}
+.idea p{margin:0 0 12px;color:var(--t2);font-size:13px}
+.idea .ex{font-size:12px;color:var(--t2);background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:0 0 12px}
+.idea .ex b{color:var(--t1);font-weight:500}
+.meta{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:500 10.5px/1 var(--mono);padding:5px 7px;border-radius:6px;background:rgba(255,255,255,.05);color:var(--t2);border:1px solid var(--border)}
+.chip.v1{background:rgba(52,211,153,.1);color:#6ee7b7;border-color:rgba(52,211,153,.25)}
+.chip.v2{background:rgba(147,197,253,.1);color:var(--blue);border-color:rgba(147,197,253,.25)}
+.chip.v3{background:rgba(251,191,36,.1);color:#fcd34d;border-color:rgba(251,191,36,.25)}
+.chip.reuse{background:rgba(168,85,247,.1);color:var(--lav);border-color:rgba(168,85,247,.25)}
+.idea.hide{display:none}
+.star{position:absolute;top:14px;right:14px;font:500 10px/1 var(--mono);letter-spacing:.08em;color:#fcd34d;text-transform:uppercase}
+
+/* ---------- routing ---------- */
+.route{display:grid;grid-template-columns:1fr 1.3fr;gap:22px;align-items:start}
+@media(max-width:900px){.route{grid-template-columns:1fr}}
+.tree{border:1px solid var(--border);border-radius:18px;background:var(--panel);padding:20px}
+.node{border:1px solid var(--border2);border-radius:12px;padding:10px 12px;background:var(--surface);font-size:13px}
+.node.q{border-color:rgba(168,85,247,.45)}
+.arrow{height:18px;margin-left:22px;border-left:2px dashed rgba(255,255,255,.15)}
+.branches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:0}
+.br{border-radius:12px;padding:10px;font-size:12px;color:var(--t2);border:1px solid var(--border)}
+.br b{display:block;color:var(--t1);font-weight:500;margin-bottom:3px;font-size:12.5px}
+.br.a{background:rgba(91,197,167,.07);border-color:rgba(91,197,167,.3)}
+.br.b{background:rgba(168,85,247,.07);border-color:rgba(168,85,247,.3)}
+.br.c{background:rgba(251,191,36,.06);border-color:rgba(251,191,36,.28)}
+.examples{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.examples th,.examples td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--border)}
+.examples th{background:var(--surface);color:var(--t3);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em}
+.examples tr:last-child td{border-bottom:none}
+.examples td:first-child{color:var(--t1)}
+.examples td{color:var(--t2)}
+.dest{font:500 11px/1 var(--mono);padding:4px 7px;border-radius:6px;white-space:nowrap}
+.dest.sw{background:rgba(91,197,167,.12);color:#7ee0c4}
+.dest.pv{background:rgba(168,85,247,.14);color:var(--lav)}
+.dest.ask{background:rgba(251,191,36,.12);color:#fcd34d}
+
+/* ---------- architecture ---------- */
+.arch{border:1px solid var(--border);border-radius:20px;background:var(--panel);padding:22px;overflow-x:auto}
+.lanes{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;min-width:900px}
+.lane h5{margin:0 0 10px;font:500 10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
+.box{border:1px solid var(--border2);border-radius:12px;padding:10px 11px;background:var(--surface);margin-bottom:8px;font-size:12.5px}
+.box b{display:block;font-weight:500;font-size:13px}
+.box code{font-size:10.5px;display:inline-block;margin-top:4px}
+.box .n{color:var(--t3);font-size:11.5px}
+.box.new{border-color:rgba(168,85,247,.5);background:linear-gradient(160deg,rgba(84,36,168,.18),var(--surface))}
+.box.ext{border-color:rgba(91,197,167,.4);background:rgba(91,197,167,.06)}
+.legend{display:flex;gap:16px;margin-top:14px;font-size:12px;color:var(--t3);flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:4px;display:inline-block;border:1px solid var(--border2)}
+
+/* ---------- reliability ---------- */
+.rel{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.rel{grid-template-columns:1fr}}
+.states{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.st{font:500 11px/1 var(--mono);padding:6px 8px;border-radius:7px;border:1px solid var(--border2);background:var(--surface);color:var(--t2)}
+.st.g{color:#6ee7b7;border-color:rgba(52,211,153,.35)}
+.st.r{color:#fca5a5;border-color:rgba(248,113,113,.35)}
+.st.y{color:#fcd34d;border-color:rgba(251,191,36,.35)}
+.sep{color:var(--t3);font-size:12px}
+.rel ol{margin:10px 0 0;padding-left:18px;color:var(--t2);font-size:13px}
+.rel ol li{margin-bottom:6px}
+.rel ol b{color:var(--t1);font-weight:500}
+
+/* ---------- budget ---------- */
+.budget{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:900px){.budget{grid-template-columns:repeat(2,1fr)}}
+.kpi{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:16px}
+.kpi .v{font-size:28px;font-weight:500;letter-spacing:-.03em}
+.kpi .l{color:var(--t3);font-size:12px}
+.meter{height:6px;border-radius:99px;background:var(--elev);margin-top:10px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--bright))}
+
+/* ---------- roadmap ---------- */
+.road{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;position:relative}
+@media(max-width:1000px){.road{grid-template-columns:1fr}}
+.ph{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:16px;position:relative}
+.ph .k{font:500 11px/1 var(--mono);color:var(--bright);letter-spacing:.08em}
+.ph h4{margin:8px 0 8px;font-size:15px;font-weight:500}
+.ph ul{margin:0;padding-left:16px;color:var(--t2);font-size:12.5px}
+.ph ul li{margin-bottom:4px}
+.ph .exit{margin-top:10px;font-size:11.5px;color:var(--t3);border-top:1px solid var(--border);padding-top:8px}
+
+/* ---------- questions ---------- */
+.qs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.qs{grid-template-columns:1fr}}
+.qq{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:16px}
+.qq h4{margin:0 0 10px;font-size:14.5px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opts label{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border-radius:10px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:12.8px;color:var(--t2)}
+.opts label:hover{border-color:var(--border2)}
+.opts input{accent-color:var(--bright);margin-top:3px}
+.opts label b{color:var(--t1);font-weight:500}
+.rec{font:500 9.5px/1 var(--mono);color:#6ee7b7;background:rgba(52,211,153,.1);padding:3px 5px;border-radius:4px;margin-left:4px;vertical-align:1px}
+.answers{margin-top:16px;border:1px dashed rgba(168,85,247,.4);border-radius:14px;padding:14px;background:rgba(84,36,168,.06);font:12px/1.6 var(--mono);color:var(--t2);white-space:pre-wrap}
+.copy{all:unset;cursor:pointer;margin-top:10px;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;background:var(--elev);border:1px solid var(--border2);font-size:13px}
+.copy:hover{border-color:var(--bright)}
+
+footer{padding:60px 0 50px;color:var(--t3);font-size:12px;text-align:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.m,.steps li{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <div class="brand"><div class="orb"></div>Donna · The House</div>
+  <a href="#reality">Reality check</a>
+  <a href="#demo">Live demo</a>
+  <a href="#ideas">Ideas</a>
+  <a href="#routing">Shared vs personal</a>
+  <a href="#arch">Architecture</a>
+  <a href="#reliability">Money safety</a>
+  <a href="#roadmap">Roadmap</a>
+  <a href="#discuss">Let's decide</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <p class="eyebrow">Ideas page · built from Donna_Roommate_Expense_Manager_PRD.md</p>
+    <h1>Not a Splitwise bot.<br><em>The house's memory.</em></h1>
+    <p>The PRD describes a careful pipeline: a message becomes a validated, approved Splitwise expense. That stays the core. On top of it, Donna can do what Splitwise can't. She knows your calendar, your contacts, your WhatsApp, your files and your schedule, and she can use all of that to run the house's money, not just record it.</p>
+    <div class="pills">
+      <span class="pill"><i></i>Fits Donna's free, self-hosted rules</span>
+      <span class="pill"><i style="background:var(--bright)"></i>Built on what exists: channels, approvals, scheduler, PDFs</span>
+      <span class="pill"><i style="background:var(--warn)"></i>English · हिंदी · मराठी</span>
+    </div>
+  </div>
+  <div class="thesis">
+    <h3>The split of responsibilities</h3>
+    <div class="split">
+      <div class="sw"><b>Splitwise = the shared ledger</b><ul><li>Balances your roommate also sees</li><li>The source of truth for who owes whom</li><li>Their app keeps working as usual</li></ul></div>
+      <div class="dn"><b>Donna = the intelligence</b><ul><li>Hears it on WhatsApp (text, voice, UPI screenshot)</li><li>Checks it, asks once, records it</li><li>Remembers prices, cadence and turns</li><li>Nudges, reports, settles</li></ul></div>
+    </div>
+    <p class="foot">Plus one thing the PRD doesn't have: a <b>private lens</b>. Your personal spending goes to Donna's own ledger, which only you can see, never to Splitwise.</p>
+  </div>
+</div></header>
+
+<!-- ============ REALITY ============ -->
+<section id="reality"><div class="wrap">
+  <p class="eyebrow">01 · Reality check against today's code</p>
+  <h2>Three things in Donna today that change the plan</h2>
+  <p class="lead">I read <code>donna/channels/whatsapp.py</code> and the channel pipeline. The PRD assumes Donna hears everything that's said about money. Today she doesn't, and that's deliberate.</p>
+  <div class="cards3">
+    <div class="rc"><span class="tag today">Today</span><h4>Group chats and your own messages are dropped</h4><p>The webhook ignores <code>@g.us</code> groups and every <code>fromMe</code> message. So in a roommate group, Donna hears nothing, and in a DM she never sees what <i>you</i> type.</p></div>
+    <div class="rc"><span class="tag fix">Proposed</span><h4>One allow-listed “Home” chat</h4><p>You pick exactly one chat, the roommate DM or a small “🏠 Flat” group. Only for that chat, Donna also reads group messages and your own messages, without needing <code>@donna</code>. A free regex check comes first, so ordinary chat never reaches Groq.</p></div>
+    <div class="rc"><span class="tag api">Splitwise API</span><h4>No webhooks, no idempotency key</h4><p>So Donna writes a hidden marker (<code>donna:T-142</code>) into each expense's notes. If a request times out, she searches recent expenses for that marker before retrying, so a timeout can never create a second copy. A 5-minute poll picks up entries your roommate adds directly in the Splitwise app.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ DEMO ============ -->
+<section id="demo"><div class="wrap">
+  <p class="eyebrow">02 · Live demo</p>
+  <h2>How it feels in the Home chat</h2>
+  <p class="lead">Pick a scenario. The left side is what you and your roommate see on WhatsApp. The right side is what Donna does underneath, and what each step costs out of the Groq free tier.</p>
+  <div class="demo">
+    <div class="scen" id="scen"></div>
+    <div class="stage">
+      <div class="phone"><div class="wa">
+        <div class="wa-top"><div class="av">🏠</div><div><b style="font-weight:500">Flat 402</b><small>Yashraj, Aarav, Donna (via Yashraj's number)</small></div></div>
+        <div class="wa-body" id="wa"></div>
+        <div class="wa-in"><div>Message</div></div>
+      </div></div>
+      <div class="inside" id="inside"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ IDEAS ============ -->
+<section id="ideas"><div class="wrap">
+  <p class="eyebrow">03 · The ideas</p>
+  <h2>Fourteen things only Donna can do</h2>
+  <p class="lead">Each idea is tagged with the release it fits (V1, V2, V3) and the Donna feature it builds on. Most aren't new systems. They connect pieces you already have: WhatsApp polls, approvals, the scheduler, PDFs, Drive, calendar and Groq.</p>
+  <div class="filters" id="filters">
+    <button class="on" data-f="all">All</button>
+    <button data-f="capture">Capturing</button>
+    <button data-f="settle">Settling</button>
+    <button data-f="house">Running the house</button>
+    <button data-f="me">Just for me</button>
+    <button data-f="insight">Insight</button>
+  </div>
+  <div class="ideas" id="ideagrid"></div>
+</div></section>
+
+<!-- ============ ROUTING ============ -->
+<section id="routing"><div class="wrap">
+  <p class="eyebrow">04 · Room expense or personal expense</p>
+  <h2>One question decides where it goes: who was it for?</h2>
+  <p class="lead">You said “room expense, my personal expense, or anything”. Splitwise only makes sense when someone else owes a share: a solo expense there just adds noise to your roommate's feed. So Donna routes each expense.</p>
+  <div class="route">
+    <div class="tree">
+      <div class="node">💬 “paid 1,240 for dinner” · 🧾 UPI screenshot · 🎙 voice note</div>
+      <div class="arrow"></div>
+      <div class="node q"><b style="font-weight:500">Who benefited?</b> <span class="muted">Chat, wording, category, past habits</span></div>
+      <div class="arrow"></div>
+      <div class="branches">
+        <div class="br a"><b>The house</b>Groceries, rent, wifi, gas, maid → Splitwise “Flat 402” group, split equally by default</div>
+        <div class="br b"><b>Only me</b>Uber, lunch, gym → Donna's private ledger. Never Splitwise, never visible to Aarav</div>
+        <div class="br c"><b>Me + someone else</b>Dinner with a friend, a trip → Splitwise with that friend or a trip group (asks first)</div>
+      </div>
+    </div>
+    <table class="examples">
+      <thead><tr><th>Message</th><th>Where it goes</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Aarav in Home chat: “ghetla 650 cha bhaji”</td><td><span class="dest sw">Splitwise · Flat</span></td><td>Home chat + groceries → house</td></tr>
+        <tr><td>You, to Donna: “uber 230”</td><td><span class="dest pv">Private</span></td><td>Your own chat, transport, no one else named</td></tr>
+        <tr><td>You: “dinner 1800 with Rohan, split”</td><td><span class="dest sw">Splitwise · Rohan</span></td><td>Names a friend who is a Splitwise friend</td></tr>
+        <tr><td>Aarav: “Amazon 899”</td><td><span class="dest ask">Asks once</span></td><td>Could be for the house or for him</td></tr>
+        <tr><td>You: “paid rent 24000”</td><td><span class="dest sw">Splitwise · Flat</span></td><td>Known recurring house bill, amount checked</td></tr>
+        <tr><td>Calendar “Goa trip” + you: “hotel 9000”</td><td><span class="dest sw">Splitwise · Goa trip</span></td><td>Trip mode is on for those dates</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<!-- ============ ARCH ============ -->
+<section id="arch"><div class="wrap">
+  <p class="eyebrow">05 · How it fits into Donna</p>
+  <h2>Architecture: new pieces in purple, the rest already exists</h2>
+  <p class="lead">The PRD proposes a separate custom MCP server. Donna's built-in FastMCP server already <i>is</i> one, so Splitwise becomes a built-in connection like Jira: <code>tools/splitwise_tools.py</code> plus <code>donna/splitwise.py</code>. Ingestion, validation and sync stay in backend code, as the PRD asks (§8.5); the model only extracts and talks.</p>
+  <div class="arch">
+    <div class="lanes">
+      <div class="lane"><h5>1 · Hear</h5>
+        <div class="box"><b>OpenWA webhook</b><span class="n">Your WhatsApp number</span><br><code>channels/whatsapp.py</code></div>
+        <div class="box new"><b>Home chat allow-list</b><span class="n">Group + your own messages for one chat only</span><br><code>setting home_chat_id</code></div>
+        <div class="box new"><b>Voice + image intake</b><span class="n">Whisper (Groq), vision for UPI screenshots</span></div>
+        <div class="box"><b>Web chat / owner chat</b><span class="n">“uber 230”</span></div>
+      </div>
+      <div class="lane"><h5>2 · Understand</h5>
+        <div class="box new"><b>Money gate</b><span class="n">Regex: amounts, ₹, rs, paid, ghetla, diye, bharle… Costs 0 tokens.</span><br><code>household/gate.py</code></div>
+        <div class="box new"><b>Extractor</b><span class="n">One JSON-mode Groq call, about 700 tokens. Returns the PRD §FR-03 shape.</span><br><code>household/extract.py</code></div>
+        <div class="box"><b>contacts.resolve</b><span class="n">WhatsApp ID → person → Splitwise user ID</span></div>
+      </div>
+      <div class="lane"><h5>3 · Check</h5>
+        <div class="box new"><b>Validator (plain code)</b><span class="n">Amounts in paise, splits add up to the total, dates, members</span><br><code>household/validate.py</code></div>
+        <div class="box new"><b>Duplicate + anomaly check</b><span class="n">msg ID, UTR, amount/date/payer similarity, price memory</span></div>
+        <div class="box"><b>approvals + polls</b><span class="n">Existing approvals table, <code>send_menu</code> polls, <code>approve CODE</code></span></div>
+      </div>
+      <div class="lane"><h5>4 · Record</h5>
+        <div class="box new"><b>Household ledger</b><span class="n">SQLite migration: tx, shares, versions, sync log</span><br><code>migrations/sqlite/00N_household.sql</code></div>
+        <div class="box new"><b>Sync worker</b><span class="n">Marker-based reconciliation, backoff with jitter</span><br><code>household/sync.py</code></div>
+        <div class="box ext"><b>Splitwise API v3</b><span class="n">API key in the vault, never shown to the model</span></div>
+      </div>
+      <div class="lane"><h5>5 · Act</h5>
+        <div class="box"><b>Scheduler (BullMQ)</b><span class="n">Bill radar, restock, monthly report, Splitwise poll</span></div>
+        <div class="box"><b>create_document + Drive</b><span class="n">Monthly house report PDF</span></div>
+        <div class="box new"><b>Settle-up</b><span class="n">UPI link + QR image (no money is moved)</span></div>
+        <div class="box new"><b>“House” page in the UI</b><span class="n">Ledger, pending, balances, private lens</span></div>
+      </div>
+    </div>
+    <div class="legend"><span><i style="background:linear-gradient(160deg,rgba(84,36,168,.5),var(--surface));border-color:rgba(168,85,247,.5)"></i>New</span><span><i style="background:var(--surface)"></i>Exists in Donna today</span><span><i style="background:rgba(91,197,167,.15);border-color:rgba(91,197,167,.4)"></i>External (free)</span></div>
+  </div>
+</div></section>
+
+<!-- ============ RELIABILITY ============ -->
+<section id="reliability"><div class="wrap">
+  <p class="eyebrow">06 · Money safety</p>
+  <h2>The model suggests. Code decides.</h2>
+  <p class="lead">Every safeguard in the PRD, mapped to the pattern Donna already uses for approvals: single use, bound to a hash, rechecked before running.</p>
+  <div class="rel">
+    <div class="inside">
+      <h4>Transaction states (PRD §FR-11)</h4>
+      <p class="sub">Every detected expense is stored before anything is sent to Splitwise, including ones that are ignored or rejected.</p>
+      <div class="states">
+        <span class="st">received</span><span class="sep">→</span><span class="st">classified</span><span class="sep">→</span><span class="st y">needs_clarification</span><span class="sep">/</span><span class="st y">pending_approval</span><span class="sep">→</span><span class="st">approved</span><span class="sep">→</span><span class="st">syncing</span><span class="sep">→</span><span class="st g">synced</span>
+      </div>
+      <div class="states" style="margin-top:8px">
+        <span class="st r">rejected</span><span class="st r">sync_failed</span><span class="st y">conflict</span><span class="st">ignored</span>
+      </div>
+      <ol>
+        <li><b>Integer paise.</b> ₹650.00 is stored as 65000. When a split doesn't divide evenly, the leftover paise go to the payer, so shares always add up to the total.</li>
+        <li><b>Versioned approvals.</b> The approval hash covers amount, payer and shares. An edit invalidates the old approval, like Donna's channel approvals today.</li>
+        <li><b>Sender ≠ payer.</b> “Aarav paid, I'm telling you” resolves the payer separately. If the payer is unclear, Donna asks.</li>
+        <li><b>Plans and questions are never recorded.</b> “I'll buy milk tomorrow” becomes a shopping-list item, not an expense.</li>
+      </ol>
+    </div>
+    <div class="inside">
+      <h4>A timeout can't create a duplicate</h4>
+      <p class="sub">The Splitwise API has no idempotency key, so Donna uses her own marker.</p>
+      <div class="json"><span class="c"># 1. before creating</span>
+<span class="k">details</span> = <span class="s">"Groceries · from WhatsApp\n— donna:T-142 v1"</span>
+
+<span class="c"># 2. POST /create_expense times out (uncertain)</span>
+status = <span class="s">"syncing"</span>, attempt = <span class="nu">1</span>
+
+<span class="c"># 3. reconcile before retrying</span>
+GET /get_expenses?group_id=…&amp;dated_after=<span class="s">today-1</span>
+found <span class="s">"donna:T-142"</span>?  → store its id, status <span class="s">"synced"</span>
+not found?          → retry the create (backoff with jitter)
+
+<span class="c"># 4. Splitwise poll every 5 min (scheduler)</span>
+GET /get_notifications → <span class="s">"Aarav edited Groceries"</span>
+local v1 ≠ remote → status <span class="s">"conflict"</span>, ask you</div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ BUDGET ============ -->
+<section><div class="wrap">
+  <p class="eyebrow">07 · Within the free tier</p>
+  <h2>What it costs out of the Groq free tier</h2>
+  <p class="lead">The free regex check means ordinary chat (“chal, khana order karu?”) never reaches the model. Estimates assume about 15 money messages a day in a busy flat.</p>
+  <div class="budget">
+    <div class="kpi"><div class="v">0</div><div class="l">tokens for messages the regex check rejects</div><div class="meter"><i style="width:2%"></i></div></div>
+    <div class="kpi"><div class="v">~700</div><div class="l">tokens per expense extraction (JSON mode, short prompt)</div><div class="meter"><i style="width:9%"></i></div></div>
+    <div class="kpi"><div class="v">~15</div><div class="l">Groq requests a day, against a limit of 1,000 per model per day</div><div class="meter"><i style="width:2%"></i></div></div>
+    <div class="kpi"><div class="v">₹0</div><div class="l">Splitwise API key, Groq, OpenWA, the scheduler and the UPI QR are all free</div><div class="meter"><i style="width:100%;background:linear-gradient(90deg,#34D399,#5BC5A7)"></i></div></div>
+  </div>
+</div></section>
+
+<!-- ============ ROADMAP ============ -->
+<section id="roadmap"><div class="wrap">
+  <p class="eyebrow">08 · Roadmap</p>
+  <h2>Ship it in five slices, each one usable on its own</h2>
+  <p class="lead">This follows the PRD's phases, reordered so you can use it from day one: Splitwise from the web chat first, WhatsApp listening after.</p>
+  <div class="road">
+    <div class="ph"><span class="k">P0 · ½ day</span><h4>Check feasibility</h4><ul><li>Splitwise API key from secure.splitwise.com/apps</li><li>Check whether free accounts have a daily expense limit through the API</li><li>Check that OpenWA delivers group and <code>fromMe</code> events</li></ul><div class="exit">Exit: one test expense created and read back</div></div>
+    <div class="ph"><span class="k">P1 · V1</span><h4>Splitwise connection</h4><ul><li>Connections card + wizard (key → pick group → map members)</li><li>Tools: balances, expenses, add, update, delete (in CONFIRM)</li><li>Household ledger + marker sync</li></ul><div class="exit">Exit: “add 650 groceries split with Aarav” from the web chat</div></div>
+    <div class="ph"><span class="k">P2 · V1</span><h4>Home chat listener</h4><ul><li>Allow-listed chat, money check, extractor, validator</li><li>Approval polls, corrections by quoted reply</li><li>Test set in English, Hindi and Marathi (PRD §13)</li></ul><div class="exit">Exit: AT-01…AT-12 pass, zero duplicates</div></div>
+    <div class="ph"><span class="k">P3 · V2</span><h4>Faster capture + settling</h4><ul><li>UPI screenshots (UTR as dedupe key)</li><li>Voice notes</li><li>Settle-up link + QR, “mark settled”</li><li>Private lens + routing</li></ul><div class="exit">Exit: a week of real use in Review mode</div></div>
+    <div class="ph"><span class="k">P4 · V3</span><h4>Running the house</h4><ul><li>Bill radar, restock radar, whose turn</li><li>Monthly report PDF → WhatsApp + Drive</li><li>Trip mode, Hybrid mode</li></ul><div class="exit">Exit: Hybrid mode after measured accuracy</div></div>
+  </div>
+</div></section>
+
+<!-- ============ DISCUSS ============ -->
+<section id="discuss"><div class="wrap">
+  <p class="eyebrow">09 · Let's decide</p>
+  <h2>Five decisions before I build</h2>
+  <p class="lead">Pick your answers. The box below fills in as you choose; copy it and paste it into Claude Code.</p>
+  <div class="qs" id="qs"></div>
+  <div class="answers" id="answers"></div>
+  <button class="copy" id="copy">⧉ Copy my answers</button>
+</div></section>
+
+<footer>Donna · The House · ideas v1 · a design document, nothing here is built yet. Splitwise API details are to be confirmed in P0.</footer>
+
+<script>
+/* ---------------- demo scenarios ---------------- */
+const S = [
+ {id:"text", t:"Text in Marathi", s:"“ghetla 650 cha bhaji”",
+  wa:[
+   {k:"i",w:"r",n:"Aarav",x:"ghetla 650 cha bhaji, dmart madhun",tm:"8:12 PM"},
+   {k:"i",w:"d",n:"Donna",poll:{q:"🧾 Groceries (DMart) · ₹650\nPaid by Aarav · split equally (₹325 each) · today",o:[["✅ Add to Splitwise",1],["✏️ Change split / amount",0],["🙅 Not a house expense",0]],f:"Yashraj voted"},tm:"8:12 PM"},
+   {k:"i",w:"d",n:"Donna",x:"Added to <b>Flat 402</b> ✓ Yashraj now owes Aarav <b>₹1,145</b> in total.",tm:"8:13 PM",r:"👍"}],
+  steps:[["Money check","“650” + “ghetla” matched","0 tok",1],["Who sent it","WhatsApp ID → Aarav → Splitwise user","0 tok",1],["Extract","completed_expense, mr, ₹650, payer = sender","~680 tok"],["Validate","65000 paise = 32500 + 32500 ✓, no duplicate","0 tok",1],["Approve","Poll in the Home chat (Review mode)","0 tok",1],["Sync","create_expense with marker T-142 → id 3561…","1 API call",1]],
+  json:`{ <k>"classification"</k>: <s>"completed_expense"</s>, <k>"lang"</k>: <s>"mr"</s>,
+  <k>"amount_paise"</k>: <n>65000</n>, <k>"description"</k>: <s>"Groceries (DMart)"</s>,
+  <k>"payer"</k>: <s>"aarav"</s>, <k>"split"</k>: <s>"equal"</s>, <k>"for"</k>: <s>"house"</s>,
+  <k>"missing"</k>: [] }`},
+ {id:"upi", t:"UPI screenshot", s:"Photo of a PhonePe payment",
+  wa:[
+   {k:"o",w:"y",n:"You",shot:1,x:"wifi",tm:"9:40 AM"},
+   {k:"i",w:"d",n:"Donna",x:"Read the screenshot: <b>₹1,178 to ACT Fibernet</b>, 6 Dec, UTR …4471.<br>Last month's wifi was ₹1,178 too ✓<br>Add as <b>Wifi · split equally (₹589 each)</b>?",tm:"9:40 AM"},
+   {k:"i",w:"r",n:"Aarav",x:"👍",tm:"9:41 AM"},
+   {k:"i",w:"d",n:"Donna",x:"Done ✓ Next wifi bill is expected around 6 Jan. I'll ask then.",tm:"9:41 AM"}],
+  steps:[["Image intake","OpenWA media → Groq vision (Llama 4 Scout)","~1.1k tok"],["Dedupe on the UTR","UTR …4471 is unique, so the same screenshot can't be added twice","0 tok",1],["Price memory","Wifi: ₹1,178 × 4 months → no anomaly","0 tok",1],["Approve","Your own message → Aarav's 👍 counts as agreement; you're the approver","0 tok",1],["Bill radar learns","Wifi is about monthly on the 6th → reminder scheduled","scheduler",1]],
+  json:`{ <k>"source"</k>: <s>"upi_screenshot"</s>, <k>"app"</k>: <s>"PhonePe"</s>,
+  <k>"utr"</k>: <s>"…4471"</s>, <k>"payee"</k>: <s>"ACT Fibernet"</s>,
+  <k>"amount_paise"</k>: <n>117800</n>, <k>"category"</k>: <s>"Utilities › Wifi"</s> }`},
+ {id:"fix", t:"Correction", s:"Quote-reply “actually 680”",
+  wa:[
+   {k:"i",w:"r",n:"Aarav",q:"ghetla 650 cha bhaji, dmart madhun",x:"actually 680 hota, bill bagh",tm:"8:30 PM"},
+   {k:"i",w:"d",n:"Donna",poll:{q:"✏️ Update Groceries (DMart)\n₹650 → ₹680 · ₹340 each",o:[["✅ Update it",1],["Keep ₹650",0]],f:"Yashraj voted"},tm:"8:30 PM"},
+   {k:"i",w:"d",n:"Donna",x:"Updated the same Splitwise expense (no new entry) ✓",tm:"8:31 PM"}],
+  steps:[["Money check","“680” + “actually”","0 tok",1],["Find the target","Quoted message → T-142 (exact, no guessing)","0 tok",1],["Extract","correction: amount 650 → 680","~520 tok"],["New version","T-142 v2; the v1 approval no longer counts","0 tok",1],["Sync","update_expense/3561… + audit before/after","1 API call",1]],
+  json:`{ <k>"classification"</k>: <s>"correction"</s>, <k>"target"</k>: <s>"T-142"</s>,
+  <k>"change"</k>: { <k>"amount_paise"</k>: [<n>65000</n>, <n>68000</n>] } }`},
+ {id:"voice", t:"Voice note", s:"Hindi, while walking home",
+  wa:[
+   {k:"i",w:"r",n:"Aarav",voice:"0:06",tm:"7:02 PM"},
+   {k:"i",w:"d",n:"Donna",x:"🎙 <i>“Doodh aur ande liye, 140 rupaye”</i><br>Milk + eggs · ₹140 · paid by Aarav. Add it? (reply ✅)",tm:"7:02 PM"},
+   {k:"o",w:"y",n:"You",x:"✅",tm:"7:05 PM"},
+   {k:"i",w:"d",n:"Donna",x:"Added ✓ Milk was also bought on Thursday. Is the fridge stocked till Monday?",tm:"7:05 PM"}],
+  steps:[["Transcribe","Groq Whisper large-v3-turbo (free)","6 s audio"],["Money check","On the transcript: “140 rupaye”","0 tok",1],["Extract","hi, groceries, ₹140","~600 tok"],["Restock memory","Milk cadence ≈ 2.5 days","0 tok",1]],
+  json:`{ <k>"source"</k>: <s>"voice"</s>, <k>"lang"</k>: <s>"hi"</s>,
+  <k>"items"</k>: [<s>"milk"</s>, <s>"eggs"</s>], <k>"amount_paise"</k>: <n>14000</n> }`},
+ {id:"bal", t:"Balance + settle up", s:"“kiti dene ahe?”",
+  wa:[
+   {k:"o",w:"y",n:"You",x:"@donna kiti dene ahe Aarav la?",tm:"10:15 PM"},
+   {k:"i",w:"d",n:"Donna",x:"You owe Aarav <b>₹1,145</b> (Splitwise, as of 10:15 PM).<br>December: groceries ₹2,310 · wifi ₹1,178 · gas ₹903<br><span class='upi'>Pay ₹1,145 via UPI →</span>",tm:"10:15 PM"},
+   {k:"i",w:"d",n:"Donna",qr:1,x:"Or scan · aarav@okaxis",tm:"10:15 PM"},
+   {k:"o",w:"y",n:"You",shot:2,x:"done",tm:"10:18 PM"},
+   {k:"i",w:"d",n:"Donna",x:"Payment seen (UTR …9020). Recorded as a settlement in Splitwise ✓ You're even 🤝",tm:"10:18 PM",r:"🎉"}],
+  steps:[["Balance","get_group → Splitwise's own balance (no guessing)","1 API call",1],["Breakdown","This month's ledger rows by category","0 tok",1],["Settle-up","upi://pay?pa=…&am=1145.00 + QR image","0 tok",1],["Proof","Screenshot → UTR + amount match → payment record","~1.1k tok"]],
+  json:`<c># Donna never moves money: the UPI link opens your own app</c>
+upi://pay?pa=<s>aarav@okaxis</s>&amp;pn=<s>Aarav</s>&amp;am=<n>1145.00</n>&amp;cu=<s>INR</s>&amp;tn=<s>Flat 402 settle</s>`},
+ {id:"plan", t:"Not an expense", s:"Plans & questions are ignored",
+  wa:[
+   {k:"i",w:"r",n:"Aarav",x:"udya gas cylinder book karto, 950 asel",tm:"6:20 PM"},
+   {k:"i",w:"d",n:"Donna",x:"Noted for tomorrow 📝 I'll add it when it's paid. Added to the to-do list: <b>Gas cylinder (~₹950)</b>",tm:"6:20 PM"},
+   {k:"i",w:"r",n:"Aarav",x:"electricity bharla ka tu?",tm:"6:22 PM"},
+   {k:"i",w:"d",n:"Donna",x:"Not yet. The MSEDCL bill (₹1,860) is due on <b>10 Dec</b>. Last time Yashraj paid it.",tm:"6:22 PM"}],
+  steps:[["Extract","planned_expense → not recorded","~560 tok"],["Shopping list","Plan → house to-do with an expected amount","0 tok",1],["Question","expense_question → answered from the ledger + bill radar","~420 tok"]],
+  json:`{ <k>"classification"</k>: <s>"planned_expense"</s>, <k>"record"</k>: <n>false</n>,
+  <k>"todo"</k>: <s>"Gas cylinder"</s>, <k>"expected_paise"</k>: <n>95000</n> }`}
+];
+const esc=s=>s;
+const wa=document.getElementById("wa"), inside=document.getElementById("inside"), scen=document.getElementById("scen");
+S.forEach((s,i)=>{const b=document.createElement("button");b.innerHTML=`<b>${s.t}</b><span>${s.s}</span>`;b.onclick=()=>show(i);scen.appendChild(b)});
+function bubble(m,i){
+  const d=document.createElement("div");d.className="m "+m.k;d.style.animationDelay=(i*.45)+"s";
+  let h=`<div class="who ${m.w}">${m.n}</div>`;
+  if(m.q)h+=`<div class="q"><b style="color:#fbbf24">Aarav</b><br>${m.q}</div>`;
+  if(m.shot===1)h+=`<div class="shot"><div class="h">PhonePe</div><div class="b">Paid to<br><b>ACT Fibernet</b><div class="amt">₹1,178</div><span class="g">✓ Successful</span><br><span style="color:#666">UTR 6340…4471</span></div></div>`;
+  if(m.shot===2)h+=`<div class="shot"><div class="h" style="background:#1a73e8">GPay</div><div class="b">To <b>Aarav</b><div class="amt">₹1,145</div><span class="g">✓ Completed</span><br><span style="color:#666">UPI ref …9020</span></div></div>`;
+  if(m.voice)h+=`<div class="voice"><div class="pl"></div><div class="wv"></div><small style="color:var(--wa-t2)">${m.voice}</small></div>`;
+  if(m.qr)h+=`<div class="qr"><div></div></div>`;
+  if(m.poll){h+=`<div class="poll"><div class="pq">${m.poll.q.replace(/\n/g,"<br>")}</div>`+m.poll.o.map(([o,v])=>`<div class="opt ${v?"v":""}"><i></i><span class="bar">${o}</span><small>${v?"1":""}</small></div>`).join("")+`<small>${m.poll.f}</small></div>`}
+  if(m.x)h+=`<div>${m.x}</div>`;
+  h+=`<span class="tm">${m.tm}</span>`;
+  if(m.r)h+=`<span class="react">${m.r}</span>`;
+  d.innerHTML=h;return d;
+}
+function show(i){
+  [...scen.children].forEach((b,j)=>b.classList.toggle("on",i===j));
+  const s=S[i];wa.innerHTML="";s.wa.forEach((m,k)=>wa.appendChild(bubble(m,k)));
+  clearTimeout(window._sc);const end=()=>wa.scrollTo({top:wa.scrollHeight,behavior:"smooth"});s.wa.forEach((m,k)=>setTimeout(end,k*450+380));
+  const js=s.json.replace(/<k>/g,'<span class="k">').replace(/<s>/g,'<span class="s">').replace(/<n>/g,'<span class="nu">').replace(/<c>/g,'<span class="c">').replace(/<\/(k|s|n|c)>/g,"</span>");
+  inside.innerHTML=`<h4>Under the hood</h4><p class="sub">${s.t}: what Donna does, in order, and what each step costs.</p><ul class="steps">`+
+   s.steps.map(([a,b,c,z],k)=>`<li style="animation-delay:${k*.12}s"><span class="n">${k+1}</span><span><b>${a}</b><br>${b}</span><span class="cost ${z?"z":""}">${c}</span></li>`).join("")+
+   `</ul><div class="json">${js}</div>`;
+}
+show(0);
+
+/* ---------------- ideas ---------------- */
+const I=[
+ {c:"capture",ic:"👂",t:"Silent listener in the Home chat",p:"No “@donna” needed in one allow-listed chat. A free regex check decides which messages are about money; everything else is never read by the model.",ex:"<b>“ghetla 650 cha bhaji”</b> → poll card in under 3 s",v:"v1",r:"channels + trigger word",star:1,g:"rgba(168,85,247,.16)"},
+ {c:"capture",ic:"🗳️",t:"One-tap approval polls",p:"The approval card from the PRD becomes a WhatsApp poll, using the same <code>send_menu</code> as the away menu. Approve, Edit or Not-an-expense is one tap. That's within the PRD's ≤3-action target.",ex:"Approvals stay bound to a transaction version, and <b>approve T142</b> also works",v:"v1",r:"send_menu + approvals",g:"rgba(52,211,153,.12)"},
+ {c:"capture",ic:"🧾",t:"UPI screenshot → expense",p:"Indians already share payment screenshots. Groq vision reads the amount, payee and UTR. The UTR is a natural dedupe key, so the same screenshot can never be added twice.",ex:"PhonePe / GPay / Paytm / bank SMS screenshot",v:"v2",r:"Groq vision (free)",star:1,g:"rgba(147,197,253,.12)"},
+ {c:"capture",ic:"🎙️",t:"Voice notes in Marathi or Hindi",p:"“Doodh aur ande liye, 140 rupaye” while walking home. Whisper on Groq transcribes it for free, then it goes through the same pipeline.",ex:"Transcripts are kept with the transaction for the audit trail",v:"v2",r:"Groq Whisper",g:"rgba(251,191,36,.1)"},
+ {c:"settle",ic:"🤝",t:"Settle up with a UPI link + QR",p:"“kiti dene ahe?” gets the balance and a ready <code>upi://pay</code> link plus a QR picture. You pay in your own app, send the screenshot, and Donna records the settlement in Splitwise.",ex:"Donna never moves money (PRD §4.2 stays true)",v:"v2",r:"images + channels",star:1,g:"rgba(52,211,153,.14)"},
+ {c:"house",ic:"📡",t:"Bill radar",p:"Rent on the 1st, wifi around the 6th, electricity, the maid and the cook are learned from the ledger. The scheduler asks on the due date: “Wifi bill came? same ₹1,178?” Paying it is then one ✅.",ex:"Late or missing bills are flagged before the late fee",v:"v3",r:"scheduler + owner_chat",g:"rgba(168,85,247,.14)"},
+ {c:"house",ic:"🥛",t:"Restock radar + shared list",p:"Purchase cadence becomes predictions: “milk is usually bought every 2.5 days, and it's been 3”. “Add eggs to the list” works, and planned expenses (“will buy gas tomorrow”) become list items, not expenses.",ex:"<b>list</b> in the Home chat → today's shopping list",v:"v3",r:"ledger + memories",g:"rgba(251,191,36,.1)"},
+ {c:"house",ic:"⚖️",t:"Whose turn is it?",p:"Fairness isn't only about money. Donna tracks who bought groceries, booked the gas or paid the maid last, and suggests the next turn, gently, without taking sides.",ex:"“Gas cylinder: Yashraj booked the last 2. Aarav's turn?”",v:"v3",r:"ledger",g:"rgba(248,113,113,.1)"},
+ {c:"insight",ic:"🔎",t:"Price memory and anomalies",p:"“Gas was ₹903, this says ₹9,030. Typo?” Every item has a price history, so outliers get one question before they reach Splitwise.",ex:"Checked in the validator, in code, at no token cost",v:"v1",r:"validator",g:"rgba(147,197,253,.12)"},
+ {c:"insight",ic:"📄",t:"Monthly house report",p:"On the 1st: a one-page PDF with category totals, the month-over-month change, who paid what, the settle-up line and a chart. It goes to both of you on WhatsApp and is filed in Drive /Donna/House.",ex:"Uses create_document + upload_to_drive, both built already",v:"v3",r:"files + drive + scheduler",g:"rgba(168,85,247,.14)"},
+ {c:"insight",ic:"💬",t:"Ask the house anything",p:"“How much on Swiggy this month?”, “compare groceries with November”, “show every electricity bill”. Answers say where the numbers come from and which dates they cover (PRD §FR-09).",ex:"Splitwise balances for who-owes-whom; the ledger for analytics",v:"v1",r:"tools",g:"rgba(52,211,153,.12)"},
+ {c:"me",ic:"🔒",t:"Private lens",p:"Your personal spending (Uber, lunch, gym) goes into Donna's private ledger. It never goes to Splitwise and your roommate never sees it. Optional monthly budgets, and a Sunday nudge: “Food delivery ₹3,400 this week, 40% over”.",ex:"From the web chat or your own chat: <b>“uber 230”</b>",v:"v2",r:"owner chat + web",star:1,g:"rgba(168,85,247,.16)"},
+ {c:"me",ic:"🏖️",t:"Trip mode from your calendar",p:"A calendar event like “Goa trip” with friends suggests a temporary Splitwise group for those dates. Expenses during the trip go there, and Donna closes it with a final settle-up when you're back.",ex:"Calendar is already connected, so the trip is detected without being told",v:"v3",r:"calendar + contacts",g:"rgba(251,191,36,.1)"},
+ {c:"settle",ic:"🔁",t:"Splitwise watcher",p:"No webhooks, so the scheduler polls notifications every 5 minutes. When your roommate adds something directly in Splitwise, Donna mirrors it into the ledger, and an edit to something Donna recorded raises a conflict instead of being silently overwritten.",ex:"Keeps the ledger and Splitwise in sync both ways",v:"v1",r:"scheduler",g:"rgba(91,197,167,.14)"}
+];
+const grid=document.getElementById("ideagrid");
+I.forEach(x=>{const d=document.createElement("div");d.className="idea";d.dataset.c=x.c;d.style.setProperty("--glow",x.g);
+ d.innerHTML=`${x.star?'<span class="star">★ signature</span>':""}<div class="ic">${x.ic}</div><h4>${x.t}</h4><p>${x.p}</p><div class="ex">${x.ex}</div><div class="meta"><span class="chip ${x.v}">${x.v.toUpperCase()}</span><span class="chip reuse">builds on: ${x.r}</span></div>`;grid.appendChild(d)});
+document.getElementById("filters").onclick=e=>{const f=e.target.dataset.f;if(!f)return;
+ [...e.currentTarget.children].forEach(b=>b.classList.toggle("on",b===e.target));
+ [...grid.children].forEach(c=>c.classList.toggle("hide",f!=="all"&&c.dataset.c!==f))};
+
+/* ---------------- decisions ---------------- */
+const Q=[
+ {q:"1. Where should Donna listen?",o:[["A new “🏠 Flat” WhatsApp group with Aarav","Clean: only house talk, so fewer false positives",1],["The existing DM with Aarav","No new group, but more unrelated chat"],["Only when someone writes @donna","Safest, but you'd have to remember the trigger"]]},
+ {q:"2. Personal expenses",o:[["Donna's private ledger only","Splitwise stays clean for the shared group",1],["Also in Splitwise (non-group)","Everything in one app, but Splitwise is designed for sharing"],["Don't track personal spending","House expenses only"]]},
+ {q:"3. Who can approve?",o:[["Either of you, for your own expenses; you for edits and deletes","Fast, and you keep control",1],["Only you approve everything","Safest; Aarav waits on you"],["Payer approves, the other gets a 24 h veto","Most automatic"]]},
+ {q:"4. What should V1 include?",o:[["P1 + P2: web chat, then the Home chat listener","Matches the PRD's V1",1],["P1 only: Splitwise from the web chat","Smallest first step"],["P1–P3: add UPI screenshots, voice and settle-up","Bigger, more distinctive"]]},
+ {q:"5. Which ideas excite you most? (any number)",multi:1,o:[["UPI screenshot → expense",""],["Settle up with a UPI link + QR",""],["Bill radar",""],["Restock radar + shared list",""],["Private lens + budgets",""],["Monthly house report PDF",""],["Trip mode",""],["Whose turn",""]]}
+];
+const qs=document.getElementById("qs"),ans=document.getElementById("answers");
+Q.forEach((x,i)=>{const d=document.createElement("div");d.className="qq";
+ d.innerHTML=`<h4>${x.q}</h4><div class="opts">`+x.o.map(([a,b,r],j)=>`<label><input type="${x.multi?"checkbox":"radio"}" name="q${i}" value="${a}" ${r?"checked":""}><span><b>${a}</b>${r?'<span class="rec">RECOMMENDED</span>':""}${b?"<br>"+b:""}</span></label>`).join("")+`</div>`;
+ qs.appendChild(d)});
+function upd(){ans.textContent="Household module · my decisions\n"+Q.map((x,i)=>{const v=[...document.querySelectorAll(`[name=q${i}]:checked`)].map(e=>e.value);return `${x.q.replace(/ \(.*\)/,"")}\n  → ${v.join(", ")||"(not chosen)"}`}).join("\n")}
+qs.onchange=upd;upd();
+document.getElementById("copy").onclick=async e=>{try{await navigator.clipboard.writeText(ans.textContent);e.target.textContent="✓ Copied"}catch{e.target.textContent="Select the text above to copy"}};
+</script>
+</body>
+</html>

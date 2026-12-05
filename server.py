@@ -15,7 +15,8 @@ import tools.image_tools
 import tools.file_tools
 import tools.news_tools
 import tools.drive_tools
-import tools.jira_tools       # Image generation
+import tools.jira_tools        # Jira Cloud
+import tools.pakka_tools       # Shared expenses in Pakka (Splitwise-style API)
 
 if __name__ == "__main__":
     mcp.run()

@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from . import availability, contact_requests, contacts, identity, memory
+from . import availability, contact_requests, contacts, expense_drafts, identity, memory, pakka
 from .hub import Tool
 
 
@@ -77,6 +77,36 @@ TOOLS = [
           "at (YYYY-MM-DDTHH:MM, local): whether that exact time is free. duration_minutes: the meeting length.",
           {"day": {"type": "string"}, "at": {"type": "string"}, "duration_minutes": {"type": "integer"}}, []),
 ]
+# Pakka (shared expenses): these only make a draft; the person confirms it in code (expense_drafts.save).
+_BILL_HELP = ("\"me\" means the person you're helping. Names must already be in Pakka (see expense_balances). This does NOT "
+              "save anything: it makes a draft Donna shows as a bill card (web) or a message with Save / Change / Cancel "
+              "(WhatsApp); it's saved only when they confirm. For a change they ask for, call it again with the corrected details.")
+TOOLS += [
+    _tool("add_shared_expense", "pakka",
+          "Prepare a shared bill for Pakka (like Splitwise); your own share counts as your spending. " + _BILL_HELP,
+          {"description": {"type": "string", "description": "What it was, e.g. Groceries."},
+           "amount": {"type": "string", "description": "Total in rupees, e.g. 1240."},
+           "group": {"type": "string", "description": "Group name, e.g. Flat 402. With no split_between, split equally between all its members."},
+           "paid_by": {"type": "string", "description": "Who paid: a name or \"me\" (default). Several payers: \"me=700, Rahul=540\"."},
+           "split_between": {"type": "string", "description": "Names sharing it equally, e.g. \"me, Rahul, Priya\"."},
+           "exact_shares": {"type": "string", "description": "Unequal split instead: \"me=800, Rahul=440\" (must add up to amount)."},
+           "date": {"type": "string", "description": "YYYY-MM-DD, today (default) or yesterday."},
+           "category": {"type": "string", "description": "e.g. Groceries, Rent, Electricity, Food."},
+           "notes": {"type": "string"}},
+          ["description", "amount"], writes=True),
+    _tool("settle_up", "pakka",
+          "Prepare a payment between two people for Pakka (settling up), e.g. Rahul paid me 500 by UPI. " + _BILL_HELP,
+          {"paid_by": {"type": "string", "description": "Who paid: a name or \"me\"."},
+           "paid_to": {"type": "string", "description": "Who received it: a name or \"me\"."},
+           "amount": {"type": "string", "description": "Rupees."},
+           "group": {"type": "string", "description": "The group it settles (optional)."},
+           "date": {"type": "string", "description": "YYYY-MM-DD or today (default)."}},
+          ["paid_by", "paid_to", "amount"], writes=True),
+    # Not offered to the model: what an approval runs when the owner OKs a contact's confirmed bill.
+    _tool("save_expense_draft", "pakka", "Save a confirmed bill draft (B12) in Pakka.",
+          {"draft_id": {"type": "string"}}, ["draft_id"], writes=True),
+]
+HIDDEN = {"save_expense_draft"}
 BY_NAME = {t.name: t for t in TOOLS}
 
 
@@ -93,8 +123,10 @@ def find(name: str) -> Tool | None:
     return BY_NAME.get(name)
 
 
-def available() -> list[Tool]:
-    return list(TOOLS)
+def available(settings: dict | None = None) -> list[Tool]:
+    """What the model may be offered: Pakka's only while Pakka is connected and switched on."""
+    pakka_on = pakka.connected() and "pakka" not in set((settings or {}).get("disabled_connections", []))
+    return [t for t in TOOLS if t.name not in HIDDEN and (t.group != "pakka" or pakka_on)]
 
 
 def _match_contact(store, query: str) -> dict | None:
@@ -124,9 +156,23 @@ async def _notify_owner(store, req: dict, created: bool) -> None:
     contact_requests.mark_notified(store, req["id"])
 
 
-async def call(tool: Tool, args: dict, ctx, store=None) -> tuple[bool, str]:
+async def call(tool: Tool, args: dict, ctx, store=None, conversation_id: str | None = None) -> tuple[bool, str]:
     store = store or services.store
     try:
+        if tool.name in expense_drafts.DRAFT_TOOLS:
+            try:
+                d = await expense_drafts.make(store, ctx, expense_drafts.DRAFT_TOOLS[tool.name], args, conversation_id)
+            except (pakka.PakkaError, expense_drafts.DraftError) as e:
+                return False, f"Error: {e}"
+            return True, (f"Draft {d['id']} (NOT saved yet): {expense_drafts.summary(d)}. It is shown to them with Save / "
+                          "Change / Cancel and saved only when they confirm. Reply with one short line asking them to check "
+                          "it; don't repeat the numbers or say it's saved.")
+        if tool.name == "save_expense_draft":
+            try:
+                d = await expense_drafts.save(store, str(args.get("draft_id", "")), actor="owner:approval", approved=True)
+            except expense_drafts.DraftError as e:
+                return False, f"Error: {e}"
+            return True, f"Saved in Pakka: {expense_drafts.summary(d)}." + (f" {' '.join(d['after'])}" if d["after"] else "")
         if tool.name == "remember":
             m = memory.remember(store, ctx, args.get("note", ""))
             return True, f"Remembered (memory ID {m['id']})."

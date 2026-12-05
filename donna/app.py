@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import DATA_DIR, ROOT, approvals, audit, availability, contact_requests, contacts, files, identity, images, inbox, jira, llm, memory, permissions, pg, runtime_tools, tasks, vault
+from . import DATA_DIR, ROOT, approvals, audit, availability, contact_requests, contacts, files, identity, images, inbox, jira, llm, pakka, expense_drafts, memory, permissions, pg, runtime_tools, tasks, vault
 from .agent import MODES, RUNS, Run, run_chat
 from .channels.base import ChannelError, WebhookRejected
 from .channels.manager import ChannelManager
@@ -289,7 +289,7 @@ async def connections(request: Request):
     settings = store.settings()
     off_conn, off_tools = set(settings["disabled_connections"]), set(settings["disabled_tools"])
     google, notion = await _google_state(), await _notion_state()
-    by_setup = {"google": google, "notion": notion, "images": _images_state(), "jira": _jira_state(settings)}
+    by_setup = {"google": google, "notion": notion, "images": _images_state(), "jira": _jira_state(settings), "pakka": _pakka_state()}
     tools_by_group: dict[str, list] = {}
     for t in hub.builtin_tools:
         tools_by_group.setdefault(t.group, []).append(
@@ -544,6 +544,106 @@ def _jira_state(settings: dict) -> dict:
     shared = settings.get("jira_projects") or []
     return {"state": "connected", "detail": f"{vault.get(vault.JIRA_SITE)} · contacts can ask about: "
             + (", ".join(shared) if shared else "no projects (only you)")}
+
+
+# ----------------------------------------------------------------------------- Pakka (shared expenses)
+class PakkaIn(BaseModel):
+    url: str
+    key: str
+
+
+@app.post("/api/v1/connections/pakka")
+async def pakka_connect(body: PakkaIn):
+    """Checks the address and key by asking Pakka who its owner is (get_current_user), then saves them in the vault."""
+    try:
+        url, key = pakka.normalize_url(body.url), body.key.strip()
+        if len(key) < 16:
+            raise pakka.PakkaError("Paste the whole API key (from: pakka-server add-key donna).")
+        me = (await pakka.request("GET", "/get_current_user", url=url, key=key))["user"]
+    except pakka.PakkaError as e:
+        raise HTTPException(400, str(e)) from e
+    except (KeyError, TypeError) as e:
+        raise HTTPException(400, "That address answered, but not like a Pakka server.") from e
+    vault.set(vault.PAKKA_URL, url)
+    vault.set(vault.PAKKA_KEY, key)
+    return {"ok": True, "url": url, "name": pakka._full(me)}
+
+
+@app.delete("/api/v1/connections/pakka")
+def pakka_disconnect():
+    for k in (vault.PAKKA_URL, vault.PAKKA_KEY):
+        vault.delete(k)
+    return {"ok": True}
+
+
+class DraftEdits(BaseModel):
+    description: str | None = None
+    date: str | None = None
+    cost: int | None = None            # paise
+    paid: dict[str, int] | None = None  # person id → paise
+    owed: dict[str, int] | None = None
+    mode: str | None = None
+
+
+class DraftSaveIn(BaseModel):
+    edits: DraftEdits | None = None
+
+
+def _draft_or_404(request: Request, draft_id: str) -> dict:
+    d = expense_drafts.get(S(request), draft_id)
+    if not d:
+        raise HTTPException(404, "No such bill.")
+    return d
+
+
+@app.get("/api/v1/expense-drafts/{draft_id}")
+def expense_draft(request: Request, draft_id: str):
+    return _draft_or_404(request, draft_id)
+
+
+@app.post("/api/v1/expense-drafts/{draft_id}/save")
+async def expense_draft_save(request: Request, draft_id: str, body: DraftSaveIn | None = None):
+    """The Save button on the bill card: the owner's own confirmation (contacts confirm in their chat)."""
+    d = _draft_or_404(request, draft_id)
+    if d["contact_id"]:
+        raise HTTPException(400, "This bill is a contact's: they confirm it in their chat, you approve it in Inbox → Approvals.")
+    edits = body.edits.model_dump(exclude_none=True) if body and body.edits else None
+    try:
+        return await expense_drafts.save(S(request), draft_id, actor="owner:web", edits=edits or None)
+    except expense_drafts.DraftError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/v1/expense-drafts/{draft_id}/cancel")
+def expense_draft_cancel(request: Request, draft_id: str):
+    d = _draft_or_404(request, draft_id)
+    if d["contact_id"]:
+        raise HTTPException(400, "This bill is a contact's.")
+    return expense_drafts.cancel(S(request), draft_id, "owner:web")
+
+
+@app.post("/api/v1/expense-drafts/{draft_id}/undo")
+async def expense_draft_undo(request: Request, draft_id: str):
+    _draft_or_404(request, draft_id)
+    try:
+        return await expense_drafts.undo(S(request), draft_id, "owner:web")
+    except expense_drafts.DraftError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.get("/api/v1/pakka/balances")
+async def pakka_balances():
+    try:
+        return await pakka.balances()
+    except pakka.PakkaError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+def _pakka_state() -> dict:
+    if not pakka.connected():
+        return {"state": "not_set_up"}
+    return {"state": "connected", "detail": f"{vault.get(vault.PAKKA_URL)} · roommates reach it only through the "
+            "“See / Add shared bills” permissions on their contact"}
 
 
 def _drive_state(google: dict) -> dict:

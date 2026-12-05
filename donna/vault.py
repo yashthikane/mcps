@@ -82,7 +82,9 @@ CLOUDFLARE_ACCOUNT = "cloudflare_account_id"  # image generation (Workers AI), d
 CLOUDFLARE_TOKEN = "cloudflare_api_token"
 JIRA_SITE = "jira_site"
 JIRA_EMAIL = "jira_email"
-JIRA_TOKEN = "jira_api_token"     # a Workers AI API token (Read + Edit)
+JIRA_TOKEN = "jira_api_token"     # an Atlassian API token
+PAKKA_URL = "pakka_url"           # the Pakka server (expenses), donna/pakka.py
+PAKKA_KEY = "pakka_api_key"       # from: pakka-server add-key donna
 
 
 def _del(name: str) -> None:

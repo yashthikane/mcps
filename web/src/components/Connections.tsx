@@ -3,7 +3,7 @@ import { api, ApiError, type Connection, type ImageModel, type JiraProject, type
 import { Icon } from "../icons";
 import { Dialog, DialogHead, Result, StatePill, Switch, useToast } from "./ui";
 
-export type WizardKind = "google" | "notion" | "images" | "jira" | "mcp";
+export type WizardKind = "google" | "notion" | "images" | "jira" | "pakka" | "mcp";
 
 /* ============================================================================ page */
 export default function ConnectionsPage({ connections, reload, openWizard, onTools, channels }: {
@@ -83,7 +83,7 @@ function ConnCard({ c, reload, openWizard, onTools }: {
         <button className="btn btn-danger btn-sm" onClick={() => {
           setConfirm(false);
           act("remove", () => (c.kind === "mcp" ? api.removeServer(c.id) : google ? api.disconnectGoogle()
-            : c.setup === "images" ? api.disconnectImages() : c.setup === "jira" ? api.disconnectJira() : api.disconnectNotion()),
+            : c.setup === "images" ? api.disconnectImages() : c.setup === "jira" ? api.disconnectJira() : c.setup === "pakka" ? api.disconnectPakka() : api.disconnectNotion()),
             c.kind === "mcp" ? `Removed ${c.name}.` : `${google ? "Google" : c.name} disconnected.`);
         }}>{c.kind === "mcp" ? "Remove" : "Disconnect"}</button>
       </>
@@ -129,7 +129,7 @@ function ConnCard({ c, reload, openWizard, onTools }: {
         {c.setup === "jira" && c.state === "connected" && (
           <button className="btn btn-secondary btn-sm" onClick={() => openWizard("jira")}>Projects</button>
         )}
-        {((c.setup === "google" && c.id !== "drive") || c.setup === "notion" || c.setup === "images" || c.setup === "jira" || c.kind === "mcp") && (
+        {((c.setup === "google" && c.id !== "drive") || c.setup === "notion" || c.setup === "images" || c.setup === "jira" || c.setup === "pakka" || c.kind === "mcp") && (
           <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(true)}>{c.kind === "mcp" ? "Remove" : "Disconnect"}</button>
         )}
       </>
@@ -584,6 +584,69 @@ export function JiraWizard({ startAt, onDone, onClose }: { startAt: number; onDo
         </ul>
         {!projects.length && <span className="help">No projects found for this account.</span>}
         <span className="help">Turn on “See Jira progress” (and, if you like, “Comment on Jira”, which always asks you first) per person in Contacts.</span>
+      </>)}
+    </Wizard>
+  );
+}
+
+/* ============================================================================ Pakka */
+export function PakkaWizard({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+  const toast = useToast();
+  const [i, setI] = useState(0);
+  const [have, setHave] = useState(false);
+  const [url, setUrl] = useState("");
+  const [key, setKey] = useState("");
+  const [res, setRes] = useState<{ state: "busy" | "ok" | "err"; text?: string } | null>(null);
+
+  const ready = url.trim() !== "" && key.trim() !== "";
+  const connect = async () => {
+    setRes({ state: "busy" });
+    try {
+      const r = await api.connectPakka(url.trim(), key.trim());
+      setRes({ state: "ok", text: `Connected to ${r.url} · the book of ${r.name}` });
+    } catch (e) {
+      setRes({ state: "err", text: (e as Error).message });
+    }
+  };
+  return (
+    <Wizard eyebrow="■ Connect // Pakka" title="Pakka expenses" steps={["Server", "Connect"]} index={i}
+      onBack={() => setI(i - 1)} onClose={onClose} canNext={i === 0 ? have : res?.state === "ok"} busy={res?.state === "busy"}
+      nextLabel={i === 1 ? "Finish" : "Continue"} onNext={() => {
+        if (i === 0) setI(1);
+        else { toast("Pakka is connected. Ask Donna to split a bill."); onDone(); }
+      }}>
+      {i === 0 && (<>
+        <h3 className="wz-h">Your Pakka server</h3>
+        <p>Donna keeps your shared bills in Pakka through its Splitwise-style API: adding bills and payments, balances, groups.
+          Your phone syncs with the same server.</p>
+        <ol className="steps-list">
+          <li>On the server, make a key for Donna: <span className="mono">pakka-server add-key donna</span>.</li>
+          <li>Note the address: <span className="mono">http://127.0.0.1:8770</span> when Donna runs on the same machine,
+            otherwise its Tailscale address, e.g. <span className="mono">https://donna.your-tailnet.ts.net:8444</span>.</li>
+        </ol>
+        <ul className="checks"><Check checked={have} onChange={setHave}>I have the address and the key</Check></ul>
+      </>)}
+      {i === 1 && (<>
+        <h3 className="wz-h">Address and key</h3>
+        <div className="field">
+          <label htmlFor="pakka-url">Server address</label>
+          <input className="input mono" id="pakka-url" autoComplete="off" placeholder="http://127.0.0.1:8770" value={url}
+            onChange={(e) => { setUrl(e.target.value); setRes(null); }} />
+        </div>
+        <div className="field">
+          <label htmlFor="pakka-key">API key</label>
+          <div className="srow">
+            <input className="input mono grow" id="pakka-key" type="password" autoComplete="off" value={key}
+              onChange={(e) => { setKey(e.target.value); setRes(null); }} onKeyDown={(e) => { if (e.key === "Enter" && ready) connect(); }} />
+            <button className="btn btn-secondary" onClick={connect} disabled={!ready || res?.state === "busy"}>Connect</button>
+          </div>
+          <span className="help">Saved in Donna's vault, never in a file.</span>
+        </div>
+        {res?.state === "busy" && <Result kind="busy"><span className="help">Checking with Pakka…</span></Result>}
+        {res?.state === "err" && <Result kind="err"><span className="st-err mono" style={{ fontSize: 12 }}>✕ {res.text}</span></Result>}
+        {res?.state === "ok" && <Result><span className="okline">✓ {res.text}</span></Result>}
+        <span className="help">Roommates use it only through Donna: turn on “See shared bills” / “Add shared bills” on their contact.
+          Their name in Contacts must match their name in Pakka.</span>
       </>)}
     </Wizard>
   );

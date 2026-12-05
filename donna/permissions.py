@@ -50,6 +50,12 @@ CAPABILITIES: dict[str, dict] = {
                   "tools": {"list_jira_projects", "search_jira_issues", "get_jira_issue", "my_jira_issues"}},
     "jira.comment": {"label": "Comment on Jira", "help": "Adds a comment from your account, marked as from them. "
                      "Always needs your approval.", "tools": {"add_jira_comment"}},
+    "expenses.read": {"label": "See shared bills", "help": "Balances and bills in the Pakka groups they're in, and what "
+                      "they owe you or you owe them. Nothing else from Pakka.",
+                      "tools": {"expense_balances", "list_shared_expenses"}},
+    "expenses.add": {"label": "Add shared bills", "help": "Bills and payments in Pakka groups they're in, marked as from "
+                     "them. They confirm each one first; on approval it then waits for your OK too.",
+                     "tools": {"add_shared_expense", "settle_up", "save_expense_draft"}},
     "memory": {"label": "Remember things about them", "help": "Notes about this contact only.", "tools": {"remember"}},
     "requests": {"label": "Take requests for you", "help": "Callbacks, meeting requests, enquiries and messages: Donna "
                  "records them and tells you. Which types is set in their profile.",
@@ -66,6 +72,8 @@ CONTACT_ONLY = {"record_request", "update_request", "suggest_meeting_slots"}
 # Tools that write only on this computer and whose result rides along with the reply: they may run while Donna
 # drafts a reply for approval, because nothing reaches the contact until the owner sends the draft.
 DRAFTABLE = {"generate_image", "create_document"}
+# Tools that only prepare something the person confirms in code afterwards (a bill card): never gated themselves.
+DRAFT_ONLY = {"add_shared_expense", "settle_up"}
 
 
 @dataclass
@@ -96,6 +104,11 @@ def capability_of(tool) -> str | None:
     if tool.server not in ("donna", "runtime"):
         return EXTERNAL_PREFIX + tool.server
     return next((cap for cap, spec in CAPABILITIES.items() if tool.name in spec["tools"]), None)
+
+
+def capability_for(tool_name: str) -> str | None:
+    """The built-in capability a tool belongs to, by name."""
+    return next((cap for cap, spec in CAPABILITIES.items() if tool_name in spec["tools"]), None)
 
 
 def valid_capability(cap: str) -> bool:
@@ -139,6 +152,8 @@ def decide(ctx: TurnContext | None, tool, args: dict | None = None) -> str:
         if (str(args.get("kind", "reminder")).lower() != "reminder" or str(args.get("permission_mode", "manual")).lower() != "manual"
                 or str(args.get("deliver_to", "")).strip()):  # nor message someone else on the owner's behalf
             return "deny"
+    if tool.name in DRAFT_ONLY and not tool.confirm:
+        return "allow"  # only drafts: the approval (if any) comes when they confirm it (expense_drafts.save)
     if level == "approval" or tool.confirm:
         return "approve"
     return "allow"

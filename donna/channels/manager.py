@@ -26,7 +26,8 @@ import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from .. import approvals, audit, availability, contact_requests, contacts, files, identity, images, llm, memory, openwa, runtime_tools
+from .. import (approvals, audit, availability, contact_requests, contacts, expense_drafts, files, identity, images, llm, memory,
+               openwa, runtime_tools)
 from ..agent import call_tool, find_tool
 from ..notify import Note
 from ..permissions import TurnContext
@@ -372,6 +373,13 @@ class ChannelManager:
         if not text.strip():
             return done("ignored", "Empty message.", "ignored")
 
+        # A bill Donna drafted in this chat: Save / Change / Cancel (poll vote or words) and "undo" are handled in
+        # code, never by the model; while it's open, their follow-ups reach Donna without the trigger word.
+        drafting = expense_drafts.open_in_chat(self.store, conv["id"])
+        if drafting or msg.message_type == "choice" or expense_drafts.UNDO_WORDS.match(text):
+            if outcome := await self._draft_answer(conv, contact, msg, text, for_owner=False):
+                return done("done", f"Bill: {outcome}.", "answered")
+
         # The away menu: a tapped poll option (or "2" right after the greeting) starts a guided flow, and the
         # flow's follow-up messages reach Donna without the trigger word.
         flow = self._flow(conv)
@@ -387,7 +395,7 @@ class ChannelManager:
         mentioned = identity.mentions_trigger(text, settings)
         if mentioned:
             text = identity.strip_trigger(text, settings) or "Hi"
-        elif not flow:
+        elif not flow and not drafting:
             if await self._maybe_greet(conv, contact, settings):
                 return done("done", "You're away: sent the greeting and menu.", "answered")
             if settings.get("require_trigger", True):
@@ -433,6 +441,8 @@ class ChannelManager:
                 sent = await self.send_reply(conv, reply, pics)
                 if not sent.ok and not sent.uncertain:
                     return done("failed", f"Reply not delivered: {sent.error}", "failed")
+            for d in self._new_drafts(res.tool_events):  # the bill itself, then Save / Change / Cancel
+                await self._send_draft(conv, d, for_owner=False)
             done("done", "Answered.", "answered")
         else:
             if reply or pics:
@@ -450,6 +460,9 @@ class ChannelManager:
     async def _owner_turn(self, event_id, inbound, msg, contact, conv, text, settings) -> None:
         """The owner writing from their own phone: status, request and approval commands are handled in code,
         everything else is a normal owner turn."""
+        if outcome := await self._draft_answer(conv, contact, msg, text, for_owner=True):
+            self._finish(event_id, "done", f"Bill: {outcome}.", inbound, "answered")
+            return
         reply = None
         try:
             if parsed := availability.parse_command(text, settings):
@@ -486,6 +499,8 @@ class ChannelManager:
         made = outputs(res.tool_events)  # documents made from the phone arrive as files
         if reply.strip() or made:
             await self.send_reply(conv, reply.strip(), made)
+        for d in self._new_drafts(res.tool_events):
+            await self._send_draft(conv, d, for_owner=True)
         self._finish(event_id, "failed" if res.error else "done", res.error or "Answered.", inbound,
                      "failed" if res.error else "answered")
         self.spawn(self._summarize(conv["id"]))
@@ -578,21 +593,89 @@ class ChannelManager:
 
     async def send_menu(self, conv: dict, options: list[dict]) -> SendResult:
         """The away menu: a WhatsApp poll, or numbered text where polls aren't available."""
+        return await self.send_poll(conv, availability.MENU_QUESTION, [availability.option_text(o) for o in options],
+                                    availability.menu_fallback(options))
+
+    async def send_poll(self, conv: dict, question: str, labels: list[str], fallback: str) -> SendResult:
+        """A single-choice WhatsApp poll (numbered text on channels without polls)."""
         settings = self.store.settings()
         channel = self.row(conv["channel_id"])
         if not settings.get("messaging_enabled", True) or not channel or not channel["enabled"] or channel["paused"]:
             return SendResult(ok=False, error="The channel isn't available.")
-        labels = [availability.option_text(o) for o in options]
-        fallback = availability.menu_fallback(options)
         mid = uuid.uuid4().hex[:12]
         self.store.execute("INSERT INTO channel_messages (id, channel_conversation_id, direction, author, message_type, content, "
                            "status, created_at) VALUES (?,?,'out','donna','menu',?,'queued',?)", (mid, conv["id"], fallback, time.time()))
-        result = await self.adapter(conv["channel_id"]).send_menu(conv["external_chat_id"], availability.MENU_QUESTION, labels,
+        result = await self.adapter(conv["channel_id"]).send_menu(conv["external_chat_id"], question, labels,
                                                                   fallback, idempotency_key=mid)
         self.store.execute("UPDATE channel_messages SET status=?, external_id=?, error=? WHERE id=?",
                            ("sent" if result.ok else "unconfirmed" if result.uncertain else "failed", result.external_id,
                             result.error[:500], mid))
         return result
+
+    # ================================================================== bills (Pakka drafts)
+    def _new_drafts(self, tool_events: list[dict]) -> list[dict]:
+        """Bills drafted during a turn (add_shared_expense / settle_up) that are still waiting for an answer: the
+        last one only, since a newer draft supersedes the earlier ones in the same chat."""
+        out = []
+        for ev in tool_events or []:
+            if ev.get("name") in expense_drafts.DRAFT_TOOLS and ev.get("status") == "done":
+                m = expense_drafts.DRAFT_ID.search(ev.get("preview") or "")
+                d = expense_drafts.get(self.store, m.group(1)) if m else None
+                if d and d["status"] == "draft":
+                    out.append(d)
+        return out[-1:]
+
+    async def _send_draft(self, conv: dict, d: dict, for_owner: bool) -> None:
+        await self.send_text(conv, expense_drafts.chat_text(d, for_owner=for_owner), author="donna")
+        if not for_owner:  # the owner answers 1 / 2 / 3; a contact gets a poll (numbered text on Telegram)
+            q = "Record this payment?" if d["kind"] == "payment" else "Save this bill?"
+            await self.send_poll(conv, q, expense_drafts.POLL, "Reply 1 to save, 2 to change something, 3 to cancel.")
+
+    async def _send_saved(self, conv: dict, d: dict) -> None:
+        pic = expense_drafts.picture(d) if d["after"] else None
+        await self.send_reply(conv, expense_drafts.saved_text(d), [pic] if pic else [])
+
+    async def _draft_answer(self, conv: dict, contact: dict, msg: IncomingMessage, text: str, for_owner: bool) -> str | None:
+        """Save / Change / Cancel for the bill waiting in this chat, and "undo" for one just saved, handled in code.
+        Returns what was done, or None when the message isn't about a bill."""
+        t = (text or "").strip()
+        choice = msg.message_type == "choice"
+        actor = "owner:chat" if for_owner else f"contact:{contact['id']}"
+        d = expense_drafts.open_in_chat(self.store, conv["id"])
+        if d:
+            if (choice and t == expense_drafts.POLL_SAVE) or (not choice and expense_drafts.SAVE_WORDS.match(t)):
+                try:
+                    saved = await expense_drafts.save(self.store, d["id"], actor=actor)
+                except expense_drafts.DraftError as e:
+                    await self.send_text(conv, f"Couldn't save it: {e}", author="donna")
+                    return "save failed"
+                if saved["status"] == "waiting":
+                    owner = self.store.settings().get("owner_name") or "the owner"
+                    await self.send_text(conv, f"Thanks! {owner} needs to OK this one; I'll tell you once it's in.", author="donna")
+                    await self._alert_approval(saved["approval_id"])
+                    return "waiting for approval"
+                await self._send_saved(conv, saved)
+                return "saved"
+            if (choice and t == expense_drafts.POLL_CANCEL) or (not choice and expense_drafts.CANCEL_WORDS.match(t)):
+                expense_drafts.cancel(self.store, d["id"], actor)
+                await self.send_text(conv, "Cancelled · nothing was saved.", author="donna")
+                return "cancelled"
+            if (choice and t == expense_drafts.POLL_CHANGE) or (not choice and expense_drafts.CHANGE_WORDS.match(t)):
+                await self.send_text(conv, "Sure, what should change? E.g. \"Priya wasn't there\", \"I paid 200\", "
+                                           "\"split 60/40\".", author="donna")
+                return "asked what to change"
+        if choice and t in expense_drafts.POLL:
+            await self.send_text(conv, "That bill isn't open any more. Ask me again if you still want to add it.", author="donna")
+            return "stale vote"
+        if expense_drafts.UNDO_WORDS.match(t) and (u := expense_drafts.undoable_in_chat(self.store, conv["id"])):
+            try:
+                await expense_drafts.undo(self.store, u["id"], actor)
+            except expense_drafts.DraftError as e:
+                await self.send_text(conv, f"Couldn't undo it: {e}", author="donna")
+                return "undo failed"
+            await self.send_text(conv, f"↩️ Undone: {expense_drafts.summary(u)} is removed from Pakka.", author="donna")
+            return "undone"
+        return None
 
     # ================================================================== meeting requests
     async def approve_meeting(self, req: dict, start: str = "", end: str = "", title: str = "", actor: str = "owner") -> dict:

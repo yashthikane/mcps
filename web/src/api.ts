@@ -188,9 +188,12 @@ export interface Identity {
 
 export interface WorkingHours { days?: number[]; start?: string; end?: string }
 
+export interface PakkaPerson { id: string; name: string; groups: string[] }
+
 export interface Contact {
   id: string;
   display_name: string;
+  pakka_person_id?: string;  // who they are in Pakka ('' = matched by name)
   mode: ContactMode;
   is_owner: boolean;
   paused: boolean;
@@ -461,6 +464,7 @@ export const api = {
   cancelDraft: (id: string) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/cancel`),
   undoDraft: (id: string) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/undo`),
   pakkaBalances: () => request<PakkaBalances>("GET", "/pakka/balances"),
+  pakkaPeople: () => request<{ connected: boolean; people: PakkaPerson[] }>("GET", "/pakka/people"),
   health: () => request<Health>("GET", "/health"),
   conversations: (q = "") => request<Conversation[]>("GET", `/conversations${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   createConversation: () => request<Conversation>("POST", "/conversations"),

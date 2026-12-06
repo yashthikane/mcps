@@ -41,7 +41,8 @@ class DraftError(Exception):
 
 # ------------------------------------------------------------------ making a draft
 def _who_name(ctx) -> str:
-    return ctx.contact["display_name"] if ctx is not None and getattr(ctx, "is_contact", False) and ctx.contact else ""
+    """as_person for the turn's contact: their Pakka link (or name), '' for the owner."""
+    return pakka.as_person_for(ctx.contact if ctx is not None and getattr(ctx, "is_contact", False) else None)
 
 
 async def make(store, ctx, kind: str, args: dict, conversation_id: str | None = None) -> dict:

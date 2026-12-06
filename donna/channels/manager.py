@@ -26,8 +26,8 @@ import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from .. import (approvals, audit, availability, contact_requests, contacts, expense_drafts, files, identity, images, llm, memory,
-               openwa, runtime_tools)
+from .. import (approvals, audit, availability, contact_requests, contacts, expense_drafts, expense_menu, files, identity,
+               images, llm, memory, openwa, pakka, runtime_tools)
 from ..agent import call_tool, find_tool
 from ..notify import Note
 from ..permissions import TurnContext
@@ -380,6 +380,15 @@ class ChannelManager:
             if outcome := await self._draft_answer(conv, contact, msg, text, for_owner=False):
                 return done("done", f"Bill: {outcome}.", "answered")
 
+        # Shared expenses (donna/expense_menu.py): the menu, "my balance" and "recent bills" are answered in code;
+        # ➕ Add / 💸 I paid start a short flow whose next message reaches Donna without the trigger word.
+        handled, exp_text = await self._expense_step(conv, contact, msg, text, settings, for_owner=False)
+        if handled:
+            return done("done", f"Expenses: {handled}.", "answered")
+        if exp_text is not None:
+            text = exp_text
+            conv = self.conversation(conv["id"])
+
         # The away menu: a tapped poll option (or "2" right after the greeting) starts a guided flow, and the
         # flow's follow-up messages reach Donna without the trigger word.
         flow = self._flow(conv)
@@ -405,7 +414,8 @@ class ChannelManager:
                     await self.send_text(conv, identity.trigger_hint(contact, settings, self.store), author="donna")
                 return done("ignored", f"No {identity.trigger_of(settings)}: left for you.", "ignored")
         turn_started = time.time()
-        flow_note = availability.flow_instructions(flow, settings, self.store) if flow else ""
+        flow_note = (expense_menu.flow_instructions(flow) if flow.startswith("exp:")
+                     else availability.flow_instructions(flow, settings, self.store)) if flow else ""
 
         mode, why = contact["mode"], ""
         if mode == "auto" and not contacts.in_working_hours(contact, settings.get("timezone") or "UTC"):
@@ -463,6 +473,12 @@ class ChannelManager:
         if outcome := await self._draft_answer(conv, contact, msg, text, for_owner=True):
             self._finish(event_id, "done", f"Bill: {outcome}.", inbound, "answered")
             return
+        handled, exp_text = await self._expense_step(conv, contact, msg, text, settings, for_owner=True)
+        if handled:
+            self._finish(event_id, "done", f"Expenses: {handled}.", inbound, "answered")
+            return
+        if exp_text is not None:
+            text = exp_text
         reply = None
         try:
             if parsed := availability.parse_command(text, settings):
@@ -564,7 +580,15 @@ class ChannelManager:
         return availability.parse_choice(text, options)
 
     def _advance_flow(self, channel_conversation_id: str, turn_started: float) -> None:
-        """Keep the flow going, or end it once its request reached the owner in this turn."""
+        """Keep the flow going, or end it once its request reached the owner (or, for an expense flow, once Donna
+        drafted the bill) in this turn."""
+        flow = self.conversation(channel_conversation_id)["menu_flow"] or ""
+        if flow.startswith("exp:"):
+            done = self.store.row("SELECT 1 FROM expense_drafts WHERE channel_conversation_id=? AND created_at>=?",
+                                  (channel_conversation_id, turn_started))
+            self.store.execute("UPDATE channel_conversations SET menu_flow=?, menu_flow_at=? WHERE id=?",
+                               ("" if done else flow, time.time(), channel_conversation_id))
+            return
         done = self.store.row("SELECT 1 FROM requests WHERE channel_conversation_id=? AND updated_at>=? "
                               "AND status IN ('waiting_for_owner', 'cancelled')", (channel_conversation_id, turn_started))
         self.store.execute("UPDATE channel_conversations SET menu_flow=?, menu_flow_at=? WHERE id=?",
@@ -633,7 +657,88 @@ class ChannelManager:
 
     async def _send_saved(self, conv: dict, d: dict) -> None:
         pic = expense_drafts.picture(d) if d["after"] else None
-        await self.send_reply(conv, expense_drafts.saved_text(d), [pic] if pic else [])
+        text = expense_drafts.saved_text(d) + "\n\nReply *balance* any time · *expenses* for the menu."
+        await self.send_reply(conv, text, [pic] if pic else [])
+
+    # ================================================================== shared expenses menu (no model)
+    async def _expense_step(self, conv: dict, contact: dict, msg: IncomingMessage, text: str, settings: dict,
+                            for_owner: bool) -> tuple[str | None, str | None]:
+        """The expenses menu and the questions answered in code. Returns (what was done, None) when handled here,
+        (None, text for Donna) when a menu choice starts a flow, or (None, None) to carry on as usual."""
+        if not pakka.connected():
+            return None, None
+        t = (text or "").strip()
+        choice = msg.message_type == "choice"
+        opt = None
+        if choice:
+            opt = expense_menu.option_by_vote(t)
+            if not opt:
+                return None, None
+        elif conv.get("expense_menu_at") and time.time() - conv["expense_menu_at"] < expense_menu.MENU_SECONDS:
+            opt = expense_menu.parse_choice(t)
+        kind = None
+        if not opt and for_owner:
+            kind = expense_menu.owner_command(t)
+            if not kind:
+                return None, None
+        elif not opt:
+            mentioned = identity.mentions_trigger(t, settings)
+            in_flow = self._flow(conv).startswith("exp:")
+            bare = identity.strip_trigger(t, settings) if mentioned else t
+            kind = expense_menu.classify(bare)
+            if not kind or not (mentioned or in_flow) or (in_flow and kind == "model"):
+                return None, None
+        who = "" if for_owner else pakka.as_person_for(contact)
+        if not for_owner:
+            caps = contacts.effective_capabilities(self.store, contact["id"], msg.channel_id)
+            if not any(caps.get(c) in ("on", "approval") for c in ("expenses.read", "expenses.add")):
+                return await self._expenses_not_set_up(conv, contact), None
+        if kind == "model":
+            return None, None  # it has an amount: Donna drafts the bill
+        option = opt["id"] if opt else {"balance": "exp:balance", "recent": "exp:recent"}.get(kind or "", "")
+        actor = "owner:chat" if for_owner else f"contact:{contact['id']}"
+        try:
+            if option == "exp:balance":
+                await self.send_text(conv, await expense_menu.balance_text(who), author="donna")
+            elif option == "exp:recent":
+                await self.send_text(conv, await expense_menu.recent_text(who), author="donna")
+            elif option in ("exp:add", "exp:pay"):
+                owner, others = await expense_menu.others_in_groups(who)
+                self.store.execute("UPDATE channel_conversations SET menu_flow=?, menu_flow_at=?, expense_menu_at=NULL "
+                                   "WHERE id=?", (option, time.time(), conv["id"]))
+                await self.send_text(conv, expense_menu.template(option, owner, others), author="donna")
+                audit.record(self.store, actor, "expenses.menu", conv["id"], option=option)
+                return f"sent the {option[4:]} template", None
+            else:
+                self.store.execute("UPDATE channel_conversations SET expense_menu_at=? WHERE id=?", (time.time(), conv["id"]))
+                if for_owner:  # your own chat: numbered text (numbers also answer an open bill, which comes first)
+                    await self.send_text(conv, expense_menu.fallback(), author="donna")
+                else:
+                    await self.send_poll(conv, expense_menu.QUESTION, [o["label"] for o in expense_menu.OPTIONS],
+                                         expense_menu.fallback())
+                return "sent the menu", None
+        except pakka.PakkaError as e:
+            if for_owner:
+                await self.send_text(conv, f"Pakka: {e}", author="donna")
+                return "pakka error", None
+            return await self._expenses_not_set_up(conv, contact, str(e)), None
+        audit.record(self.store, actor, "expenses.menu", conv["id"], option=option)
+        return option[4:], None
+
+    async def _expenses_not_set_up(self, conv: dict, contact: dict, why: str = "") -> str:
+        """A contact asked about shared expenses but isn't allowed or linked: say so, and tell the owner (once a day)."""
+        owner = self.store.settings().get("owner_name") or "the owner"
+        await self.send_text(conv, expense_menu.setup_reply(owner), author="donna")
+        recent = self.store.row("SELECT 1 FROM audit_log WHERE action='expenses.not_set_up' AND target=? AND at>?",
+                                (contact["id"], time.time() - 86400))
+        audit.record(self.store, f"contact:{contact['id']}", "expenses.not_set_up", contact["id"], outcome="denied",
+                     reason=why[:200])
+        if not recent:
+            await self.notify_owner(f"{contact['display_name']} wants to use shared expenses",
+                                    "Open Contacts → " + contact["display_name"] + " → Shared expenses: pick who they are "
+                                    "in Pakka and press Make roommate." + (f"\n({why[:200]})" if why else ""),
+                                    level="warn")
+        return "not set up for them"
 
     async def _draft_answer(self, conv: dict, contact: dict, msg: IncomingMessage, text: str, for_owner: bool) -> str | None:
         """Save / Change / Cancel for the bill waiting in this chat, and "undo" for one just saved, handled in code.

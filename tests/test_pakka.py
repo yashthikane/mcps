@@ -393,3 +393,97 @@ def test_pakka_connection_routes(tmp_path, pakka_api):
         assert conn["state"] == "connected" and conn["setup"] == "pakka"
         c.delete("/api/v1/connections/pakka")
         assert not pakka.connected()
+
+
+# ------------------------------------------------------------------------------ roommates on WhatsApp: link, menu, answers in code
+from donna import expense_menu  # noqa: E402
+
+
+def _linked(store, name="Mayrya", person="c-rahul", **caps):
+    """A contact whose WhatsApp name differs from their Pakka name, linked explicitly."""
+    c = tc.contact(store, name=name, **({"expenses__add": "on", "expenses__read": "on"} | caps))
+    return contacts.update(store, c["id"], {"pakka_person_id": person})
+
+
+async def test_a_linked_roommate_with_a_different_name_adds_a_bill_and_saves_it_himself(mgr, store, pakka_api, monkeypatch):
+    store.set_settings(require_trigger=True)
+    _linked(store)
+    _script(monkeypatch, "add_shared_expense", {"description": "Milk", "amount": "180", "group": "Flat 402"})
+    await tc.deliver(mgr, tc.incoming("@donna milk 180", name="Mayrya"))
+    d = expense_drafts.get(store, "B1")
+    assert d["status"] == "draft" and not _posts(pakka_api)
+    await tc.deliver(mgr, tc.incoming("1", name="Mayrya"))  # an open bill: "1" is Save
+    assert expense_drafts.get(store, "B1")["status"] == "saved"
+    sent = pakka_api.last("/create_expense")
+    assert sent["users"][0]["user_id"] == "c-rahul" and sent["users"][0]["paid_share"] == "180.00"  # Mayrya is Rahul in Pakka
+    assert not store.rows("SELECT * FROM approvals WHERE tool='save_expense_draft'")  # no approval needed
+    assert "Reply *balance* any time" in tc.FakeChannel.sent[-1].text
+
+
+async def test_expenses_menu_then_add_a_bill_without_the_trigger(mgr, store, pakka_api, monkeypatch):
+    store.set_settings(require_trigger=True)
+    _linked(store)
+    calls = _script(monkeypatch, "add_shared_expense", {"description": "Gas", "amount": "450", "group": "Flat 402"})
+    await tc.deliver(mgr, tc.incoming("@donna expenses", name="Mayrya"))
+    assert tc.FakeChannel.sent[-1].text == expense_menu.fallback() and not calls  # the menu: no model call
+    await tc.deliver(mgr, tc.incoming("➕ Add a bill", name="Mayrya", mtype="choice"))  # a poll vote
+    assert "*450 gas*" in tc.FakeChannel.sent[-1].text and "Yashraj Thikane" in tc.FakeChannel.sent[-1].text and not calls
+    await tc.deliver(mgr, tc.incoming("450 gas", name="Mayrya"))  # no @donna: the flow is open
+    assert calls and expense_drafts.get(store, "B1")["status"] == "draft"
+    conv = store.row("SELECT * FROM channel_conversations")
+    assert conv["menu_flow"] == ""  # the flow ended once the bill was drafted; the open bill takes over
+    await tc.deliver(mgr, tc.incoming("save", name="Mayrya"))
+    assert len(_posts(pakka_api)) == 1
+
+
+async def test_typed_numbers_answer_the_menu_and_balance_and_recent_need_no_model(mgr, store, pakka_api, monkeypatch):
+    store.set_settings(require_trigger=True)
+    _linked(store)
+    calls = _script(monkeypatch, "add_shared_expense", {})
+    await tc.deliver(mgr, tc.incoming("@donna hisab kitab?", name="Mayrya"))
+    balance = tc.FakeChannel.sent[-1].text
+    assert balance.startswith("📊 *Your balance*") and "*Flat 402*: you owe Yashraj Thikane ₹450" in balance
+    assert "Goa trip" not in balance  # only their own groups
+    await tc.deliver(mgr, tc.incoming("@donna expenses", name="Mayrya"))
+    await tc.deliver(mgr, tc.incoming("4", name="Mayrya"))  # "4" right after the menu = Recent bills
+    assert tc.FakeChannel.sent[-1].text.startswith("🧾")
+    await tc.deliver(mgr, tc.incoming("@donna how much do i owe yashraj", name="Mayrya"))
+    assert tc.FakeChannel.sent[-1].text.startswith("📊")
+    assert not calls
+
+
+async def test_a_contact_without_expenses_gets_told_and_the_owner_once_no_request(mgr, store, pakka_api, monkeypatch):
+    store.set_settings(require_trigger=True, owner_name="Yashraj")
+    tc.contact(store, name="Mayrya", requests="on")
+    calls = _script(monkeypatch, "record_request", {"type": "information_request", "summary": "x"})
+    notes = []
+    real = mgr.notify_owner
+
+    async def spy(title, body, **kw):
+        notes.append(title)
+        return await real(title, body, **kw)
+    monkeypatch.setattr(mgr, "notify_owner", spy)
+    await tc.deliver(mgr, tc.incoming("@donna how much do I owe", name="Mayrya"))
+    await tc.deliver(mgr, tc.incoming("@donna expenses", name="Mayrya"))
+    assert tc.FakeChannel.sent[-1].text == expense_menu.setup_reply("Yashraj")
+    assert not calls and not store.rows("SELECT * FROM requests")
+    assert notes == ["Mayrya wants to use shared expenses"]  # once, not per message
+
+
+async def test_owner_types_balance_in_their_own_chat(mgr, store, pakka_api, monkeypatch):
+    owner = tc.contact(store, sender="555", name="Me")
+    contacts.set_owner(store, owner["id"])
+    calls = _script(monkeypatch, "add_shared_expense", {})
+    await tc.deliver(mgr, tc.incoming("balance", sender="555", name="Me"))
+    text = tc.FakeChannel.sent[-1].text
+    assert text.startswith("📊 *Balances*") and "Rahul Sharma owes you ₹450" in text and not calls
+
+
+def test_what_an_expense_message_wants():
+    assert expense_menu.classify("expenses") == "menu"
+    assert expense_menu.classify("how much do i owe yashraj") == "balance"
+    assert expense_menu.classify("Add rs 500 as expense for cloths") == "model"
+    assert expense_menu.classify("show recent bills") == "recent"
+    assert expense_menu.classify("remind me to pay the electricity bill tomorrow morning") is None
+    assert expense_menu.classify("hi there") is None
+    assert expense_menu.owner_command("pay the bill") is None and expense_menu.owner_command("Balance?") == "balance"

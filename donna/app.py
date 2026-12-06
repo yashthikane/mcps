@@ -639,6 +639,20 @@ async def pakka_balances():
         raise HTTPException(400, str(e)) from e
 
 
+@app.get("/api/v1/pakka/people")
+async def pakka_people():
+    """The people in Pakka (not you), with their groups: for linking a contact (Contacts → Expenses)."""
+    if not pakka.connected():
+        return {"connected": False, "people": []}
+    try:
+        book = await pakka.Book.load()
+    except pakka.PakkaError as e:
+        raise HTTPException(400, str(e)) from e
+    people = [{"id": pid, "name": name, "groups": [g["name"] for g in book.groups_of(pid)]}
+              for pid, name in book.names.items() if pid != pakka.ME]
+    return {"connected": True, "people": sorted(people, key=lambda p: p["name"].lower())}
+
+
 def _pakka_state() -> dict:
     if not pakka.connected():
         return {"state": "not_set_up"}

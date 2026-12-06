@@ -21,7 +21,9 @@ MODES = ("disabled", "suggest", "auto", "human_first")
 EDITABLE = ("display_name", "mode", "paused", "language", "tone", "timezone", "working_hours", "share_memory", "notes",
             # communication profile (donna/identity.py)
             "relationship", "relationship_label", "address_as", "script", "formality", "greeting", "intro_message",
-            "background", "special_instructions", "allowed_requests")
+            "background", "special_instructions", "allowed_requests",
+            # who they are in Pakka (shared expenses); '' = match by display name
+            "pakka_person_id")
 RELATIONSHIPS = ("", "family", "friend", "client", "colleague", "vendor", "other")
 LONG_TEXT = ("intro_message", "background", "special_instructions")
 

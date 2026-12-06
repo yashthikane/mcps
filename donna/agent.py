@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import approvals, audit, contact_requests, identity, llm, memory, permissions, runtime_tools, vault
+from . import approvals, audit, contact_requests, identity, llm, memory, pakka, permissions, runtime_tools, vault
 from .hub import BUILTIN, MCPHub, Tool
 from .permissions import TurnContext
 
@@ -366,7 +366,7 @@ async def _run_tool(store, hub: MCPHub, run: Run, settings: dict, call_id: str, 
         record["args"] = args
     if tool.group == "pakka" and tool.server == "donna" and "as_person" in (tool.schema.get("properties") or {}):
         # Set in code, whatever the model wrote: the owner gets the whole book, a contact only their own groups.
-        args = {**args, "as_person": ctx.contact["display_name"] if ctx and ctx.is_contact else ""}
+        args = {**args, "as_person": pakka.as_person_for(ctx.contact if ctx and ctx.is_contact else None)}
         record["args"] = args
     decision = permissions.decide(ctx, tool, args)
     if decision == "deny":  # re-checked here: the model may name a tool it was never offered

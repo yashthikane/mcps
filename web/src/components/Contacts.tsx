@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type CapLevel, type Capability, type Contact, type ContactMode, type Memory } from "../api";
+import { api, type PakkaPerson, type CapLevel, type Capability, type Contact, type ContactMode, type Memory } from "../api";
 import { Icon } from "../icons";
 import { timezones } from "./Settings";
 import { Dialog, DialogHead, Result, Switch, timeAgo, useToast } from "./ui";
@@ -205,6 +205,40 @@ function ProfileSection({ c, patch, requestTypes }: {
   </>);
 }
 
+/* ------------------------------------------------------------------ expenses (Pakka) */
+function ExpensesSection({ c, effective, patch, makeRoommate }: {
+  c: Contact; effective: Record<string, CapLevel>; patch: (p: Partial<Contact>, msg?: string) => void; makeRoommate: () => void;
+}) {
+  const [people, setPeople] = useState<PakkaPerson[] | null>(null);
+  const [connected, setConnected] = useState(true);
+  useEffect(() => {
+    api.pakkaPeople().then((r) => { setPeople(r.people); setConnected(r.connected); }).catch(() => setPeople([]));
+  }, []);
+  if (!connected) return null;
+  const linked = people?.find((p) => p.id === c.pakka_person_id);
+  const roommate = effective["expenses.read"] === "on" && effective["expenses.add"] === "on";
+  return (<>
+    <div className="sec-h"><h2>Shared expenses (Pakka)</h2></div>
+    <div className="two">
+      <div className="field"><label htmlFor="ce-pakka">Who they are in Pakka</label>
+        <select className="select" id="ce-pakka" value={c.pakka_person_id ?? ""}
+          onChange={(e) => patch({ pakka_person_id: e.target.value }, e.target.value ? "Linked to Pakka." : "Unlinked.")}>
+          <option value="">{people === null ? "Loading…" : "Not linked (match by name)"}</option>
+          {(people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.groups.length ? ` · ${p.groups.join(", ")}` : " · no group yet"}</option>)}
+        </select></div>
+      <div className="field"><label>Access</label>
+        {roommate ? <span className="help">✓ Roommate: on WhatsApp they can add bills, record payments and ask their balance; they save their own bills.</span>
+          : <button className="btn btn-secondary btn-sm" onClick={makeRoommate} disabled={!c.pakka_person_id && !people?.some((p) => p.name.toLowerCase() === c.display_name.toLowerCase())}>
+              Make roommate</button>}
+      </div>
+    </div>
+    {!linked && <span className="help">{c.pakka_person_id ? "The linked Pakka person no longer exists. Pick them again." :
+      people?.some((p) => p.name.toLowerCase() === c.display_name.toLowerCase()) ? `Matched by name to “${c.display_name}” in Pakka. Linking makes it stick if either name changes.`
+      : `No one in Pakka is called “${c.display_name}”. Pick who they are, so Donna knows their bills.`}</span>}
+    {linked && !linked.groups.length && <span className="help">{linked.name} isn't in any group yet. Add them to your flat group in Pakka.</span>}
+  </>);
+}
+
 /* ------------------------------------------------------------------ editor */
 function ContactEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const toast = useToast();
@@ -295,6 +329,10 @@ function ContactEditor({ id, onClose }: { id: string; onClose: () => void }) {
               </>)}
             </div>
             <span className="help">Outside these hours, and above the hourly reply limit, Donna drafts replies for your approval instead.</span>
+
+            <ExpensesSection c={c} effective={effective} patch={patch}
+              makeRoommate={() => run(() => api.setPolicy(id, "", { ...base, "expenses.read": "on", "expenses.add": "on" }),
+                "Roommate: they can see and add shared bills, and save them themselves.")} />
 
             <div className="sec-h"><h2>What Donna may do for them</h2>
               <select className="select" aria-label="Channel" value={scope} onChange={(e) => setScope(e.target.value)}>

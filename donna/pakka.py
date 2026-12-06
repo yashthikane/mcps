@@ -205,14 +205,30 @@ async def serving(book: Book, as_person: str) -> str:
     """The Pakka person this call is for: the owner, or the contact named by agent._run_tool."""
     if not as_person.strip():
         return ME
-    try:
-        pid = book.person(as_person, serving="", among=set(book.names) - {ME})
-    except PakkaError:
-        raise PakkaError(f"{as_person} isn't linked to anyone in Pakka. Tell them you'll pass it on to the owner, who can "
-                         "add them to Pakka under the same name.") from None
+    if as_person.startswith(LINKED):  # the contact is linked to a Pakka person (Contacts → Expenses)
+        pid = as_person[len(LINKED):]
+        if pid not in book.names or pid == ME:
+            raise PakkaError("The Pakka person linked to this contact isn't in Pakka any more. Tell them you'll pass it on "
+                             "to the owner, who can link them again in Contacts.")
+    else:
+        try:
+            pid = book.person(as_person, serving="", among=set(book.names) - {ME})
+        except PakkaError:
+            raise PakkaError(f"{as_person} isn't linked to anyone in Pakka. Tell them you'll pass it on to the owner, who "
+                             "can link them in Contacts → Expenses.") from None
     if not book.groups_of(pid):
-        raise PakkaError(f"{as_person} isn't in any shared group in Pakka. Tell them you'll pass it on.")
+        raise PakkaError(f"{book.name(pid)} isn't in any shared group in Pakka. Tell them you'll pass it on.")
     return pid
+
+
+LINKED = "id:"
+
+
+def as_person_for(contact: dict | None) -> str:
+    """What agent._run_tool puts in a Pakka call's as_person: '' for the owner, else the contact's link (or name)."""
+    if not contact:
+        return ""
+    return f"{LINKED}{contact['pakka_person_id']}" if contact.get("pakka_person_id") else contact["display_name"]
 
 
 def _people(book: Book, text: str, who: str, among: set[str] | None) -> list[str]:

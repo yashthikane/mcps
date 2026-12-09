@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import approvals, audit, contact_requests, identity, llm, memory, pakka, permissions, runtime_tools, vault
+from . import approvals, audit, contact_requests, identity, llm, memory, pakka, permissions, runtime_tools, team_tools, vault
 from .hub import BUILTIN, MCPHub, Tool
 from .permissions import TurnContext
 
@@ -247,8 +247,10 @@ async def run_chat(store, hub: MCPHub, run: Run, text: str, forced_groups: set[s
         available = [t for t in available if t.group != "images"]
     if ctx:  # a contact only ever sees the tools their capabilities allow
         available = [] if ctx.no_tools else [t for t in available if permissions.decide(ctx, t) != "deny"]
+    else:    # the web chat: tools made for a contact's own chat are never the owner's
+        available = [t for t in available if permissions.decide(None, t) != "deny"]
     if ctx and ctx.is_contact:  # recording why they're writing is always part of a contact's turn
-        forced_groups = set(forced_groups) | {"requests"}
+        forced_groups = set(forced_groups) | {"requests"} | ({team_tools.GROUP} if ctx.team_tools else set())
     tools = select_tools(available, text, groups, forced_groups) if available else []
     specs = [t.spec() for t in tools]
     if ctx and ctx.channel_id:

@@ -2,6 +2,7 @@
 
 The loop is code, not the model: the night check-in and its answers, the plan, booking with a Meet link, the
 morning brief with "can you join?", reasons, reminders, and a board run from WhatsApp by role."""
+import json
 import time
 from datetime import datetime, timedelta
 
@@ -623,6 +624,115 @@ async def test_the_owner_adds_someone_and_donna_welcomes_them(team, store):
         assert boards.get(store, team.board["id"])["ask_time"] == ""
     finally:
         team_loop.service = monkeypatch_service
+
+
+# ------------------------------------------------------------------------------ a team member talks to Donna about their board
+@pytest.fixture
+def chat(team, store, monkeypatch):
+    """Send a team member's message with the model scripted to call these tools; returns what the model saw."""
+    from donna import runtime_tools
+    monkeypatch.setattr(runtime_tools.services, "store", store)
+    monkeypatch.setattr(runtime_tools.services, "channels", mgr_of(team))
+
+    async def say(sender, name, text, *tool_calls):
+        seen, queue = {"tools": [], "prompt": "", "results": []}, list(tool_calls)
+
+        async def model(api_key, model, messages, tools, effort="medium"):
+            seen["tools"], seen["prompt"] = [t["function"]["name"] for t in tools], messages[0]["content"]
+            if messages[-1]["role"] == "tool":
+                seen["results"].append(messages[-1]["content"])
+            if queue:
+                tool, args = queue.pop(0)
+                yield "tool_calls", [{"id": f"c{len(queue)}", "name": tool, "arguments": json.dumps(args)}]
+                return
+            yield "delta", "Okay."
+        monkeypatch.setattr(llm, "stream_turn", model)
+        await deliver(mgr_of(team), incoming(text, sender=sender, name=name))
+        return seen
+    return say
+
+
+async def test_a_team_member_works_on_their_own_board_with_donna(team, store, chat):
+    other = boards.create(store, "Pulse Fitness")                       # a board neither of them is on
+    boards.add_entry(store, other["id"], "Secret pricing call with Pulse")
+    boards.update(store, team.board["id"], {"about": "A chain of six clinics.", "offer": "A booking app.", "context": "Owner is price sensitive."})
+    task = boards.add_item(store, team.board["id"], "Booking flow wireframes", team.sneha)
+    # "what can I do here?": her role and what it allows, from her boards only; no message is taken for the owner
+    seen = await chat("202", "Sneha", "what all can I do on the client board?", ("my_boards", {}))
+    assert {"my_boards", "board_info", "log_board_progress", "board_task"} <= set(seen["tools"])
+    assert not {"board_admin", "request_board_meeting", "board_status", "create_board", "update_board", "delete_board"} & set(seen["tools"])
+    assert "Sneha Patil is on Yashraj's team" in seen["prompt"] and "- Kaveri Clinics: member. Can see the status and progress" in seen["prompt"]
+    assert "Never record a request" in seen["prompt"] and "Pulse" not in seen["prompt"]
+    assert "Kaveri Clinics" in seen["results"][0] and "their role: member. Can see the status and progress, log updates and tick off tasks." in seen["results"][0]
+    assert "Pulse" not in seen["results"][0]
+    # the board itself: who the client is and what is offered, never the owner's private context
+    seen = await chat("202", "Sneha", "where does kaveri stand?", ("board_info", {"about": "status"}))
+    assert "About the client: A chain of six clinics." in seen["results"][0] and "price sensitive" not in seen["results"][0]
+    # another board cannot be read, whatever name the model passes
+    seen = await chat("202", "Sneha", "show me pulse fitness", ("board_info", {"board": "Pulse Fitness"}), ("board_info", {"board": other["id"]}))
+    assert all("aren't on a board called" in r and "Secret" not in r for r in seen["results"]) and len(seen["results"]) == 2
+    # what her role allows, she does: an update and ticking off her task
+    seen = await chat("202", "Sneha", "note that v2 mockups are shared, and my wireframes task is done",
+                      ("log_board_progress", {"text": "Shared the v2 mockups."}), ("board_task", {"action": "done", "task": f"#{task['id']}"}))
+    assert seen["results"] == ["Added to Kaveri Clinics's progress.", f"Done: #{task['id']} Booking flow wireframes (Kaveri Clinics)."]
+    entry = boards.entries(store, team.board["id"])[0]
+    assert (entry["text"], entry["author"], entry["source"]) == ("Shared the v2 mockups.", "Sneha Patil", "whatsapp")
+    # what it doesn't allow is refused in code: adding a task (admin or lead), and the admin tool she was never offered
+    before = len(boards.items(store, team.board["id"]))
+    seen = await chat("202", "Sneha", "add a task for rohan and move the stage",
+                      ("board_task", {"action": "add", "text": "Fix the server", "assign_to": "Rohan"}), ("board_admin", {"action": "stage", "value": "next"}))
+    assert "Their role on Kaveri Clinics is member, which doesn't allow this (it needs: board admin or team lead)" in seen["results"][0]
+    assert len(boards.items(store, team.board["id"])) == before and boards.get(store, team.board["id"])["stage"] == team.board["stage"]
+    assert store.row("SELECT target FROM audit_log WHERE action='tool.denied' ORDER BY id DESC")["target"] == "board_admin"
+
+
+async def test_a_board_admin_runs_the_board_through_donna(team, store, chat):
+    jk = contact(store, name="Jyotiraditya Kale", sender="203")
+    boards.create_member(store, jk["id"], "jk@example.com")
+    day = tomorrow(store)
+    boards.set_availability(store, team.rohan, day, [[1140, 1320]])
+    boards.set_availability(store, team.sneha, day, [[1200, 1320]])
+    seen = await chat("201", "Rohan", "add jyotiraditya, give sneha the quotation task for tomorrow and move us to the next stage",
+                      ("board_admin", {"action": "add_member", "value": "jyotiraditya"}),
+                      ("board_task", {"action": "add", "text": "Send the quotation", "assign_to": "sneha", "due": "tomorrow"}),
+                      ("board_admin", {"action": "stage", "value": "next"}))
+    assert {"board_admin", "request_board_meeting"} <= set(seen["tools"]) and "- Kaveri Clinics: board admin." in seen["prompt"]
+    assert seen["results"][0] == "Jyotiraditya Kale is now on Kaveri Clinics as a member. They were told on WhatsApp."
+    assert "Rohan Kulkarni added you to the client board *Kaveri Clinics* as member" in texts("203")[-1]
+    item = next(i for i in boards.items(store, team.board["id"]) if i["text"] == "Send the quotation")
+    assert (item["assignee"], item["due"]) == (team.sneha, day) and seen["results"][1].startswith(f"Added to Kaveri Clinics: #{item['id']} Send the quotation · for Sneha Patil")
+    stages = team.board["stages"]
+    assert boards.get(store, team.board["id"])["stage"] == stages[1] and seen["results"][2] == f"Kaveri Clinics is now at the stage {stages[1]}."
+    # the evening ask, asking now, and a meeting that is booked at once because he is the admin
+    seen = await chat("201", "Rohan", "ask everyone at 10 pm daily, ask them now too, and book a quote review tomorrow",
+                      ("board_admin", {"action": "evening_ask", "value": "10 pm"}), ("board_admin", {"action": "ask_team"}),
+                      ("request_board_meeting", {"title": "Quote review", "day": "tomorrow", "minutes": 45}))
+    assert boards.get(store, team.board["id"])["ask_time"] == "22:00" and seen["results"][0].startswith("Set: every evening at 10 pm")
+    assert seen["results"][1].startswith("Asked Jyotiraditya Kale when they are free") and "Already answered: Sneha Patil." in seen["results"][1]
+    m = boards.meetings(store, board_id=team.board["id"])[0]
+    assert (m["title"], m["status"], m["start"]) == ("Quote review", "booked", "20:00") and seen["results"][2].startswith("Booked: Quote review")
+    assert "don't repeat it" in seen["results"][2] and "Rohan Kulkarni booked a meeting on Kaveri Clinics" in texts("999")[-1]
+    # a lead's meeting waits for the owner, and the result tells Donna not to call it booked
+    role(store, team, team.sneha, "lead")
+    seen = await chat("202", "Sneha", "set up a design sync day after tomorrow", ("request_board_meeting", {"title": "Design sync", "day": "day after tomorrow"}))
+    assert "board_admin" not in seen["tools"] and "It is NOT booked yet: it waits for Yashraj to confirm" in seen["results"][0]
+    assert boards.meetings(store, board_id=team.board["id"], statuses=("suggested",))[0]["title"] == "Design sync"
+
+
+async def test_board_tools_are_only_for_people_on_a_board(team, store, chat):
+    from donna import permissions, runtime_tools, team_tools
+    rahul = contact(store, name="Rahul", sender="301")                               # a contact who isn't on the team
+    seen = await chat("301", "Rahul", "what boards do you have?", ("my_boards", {}))
+    assert not permissions.TEAM_TOOLS & set(seen["tools"]) and "Kaveri" not in seen["prompt"] and "Kaveri" not in str(seen["results"])
+    assert team_tools.allowed(store, rahul["id"]) == set()
+    seen = await chat("999", "Yashraj", "what is on kaveri?")                        # the owner's phone keeps the owner's tools
+    assert not permissions.TEAM_TOOLS & set(seen["tools"])
+    assert all(permissions.decide(None, runtime_tools.find(n)) == "deny" for n in permissions.TEAM_TOOLS)   # nor the web chat
+    assert permissions.TEAM_TOOLS == team_tools.NAMES == set(team_tools.NEEDS)
+    p = next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == team.sneha)       # taken off the board: nothing left
+    boards.remove_person(store, team.board["id"], p["id"])
+    seen = await chat("202", "Sneha", "what is the status?", ("board_info", {"about": "status"}))
+    assert not permissions.TEAM_TOOLS & set(seen["tools"]) and "Kaveri" not in str(seen["results"])
 
 
 # ------------------------------------------------------------------------------ the clock

@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from . import availability, contact_requests, contacts, expense_drafts, identity, memory, pakka
+from . import availability, contact_requests, contacts, expense_drafts, identity, memory, pakka, team_tools
 from .hub import Tool
 
 
@@ -111,6 +111,7 @@ TOOLS += [
     _tool("save_expense_draft", "pakka", "Save a confirmed bill draft (B12) in Pakka.",
           {"draft_id": {"type": "string"}}, ["draft_id"], writes=True),
 ]
+TOOLS += team_tools.TOOLS   # a team member's own board tools (contact turns only: permissions.TEAM_TOOLS)
 HIDDEN = {"save_expense_draft"}
 BY_NAME = {t.name: t for t in TOOLS}
 
@@ -169,6 +170,8 @@ async def _notify_owner(store, req: dict, created: bool) -> None:
 async def call(tool: Tool, args: dict, ctx, store=None, conversation_id: str | None = None) -> tuple[bool, str]:
     store = store or services.store
     try:
+        if tool.name in team_tools.NAMES:
+            return await team_tools.call(tool.name, args, ctx, store, services)
         if tool.name in expense_drafts.DRAFT_TOOLS:
             try:
                 d = await expense_drafts.make(store, ctx, expense_drafts.DRAFT_TOOLS[tool.name], args, conversation_id)

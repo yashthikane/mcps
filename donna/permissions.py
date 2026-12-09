@@ -69,6 +69,10 @@ CONTACT_DEFAULTS = {"general": "on", "memory": "on", "requests": "on"}
 OWNER_ONLY = {"list_memories", "forget_memory", "list_contacts", "read_chat", "send_message", "list_requests", "resolve_request"}
 # Runtime tools only a contact's turn may use (they act on that contact's own conversation).
 CONTACT_ONLY = {"record_request", "update_request", "suggest_meeting_slots"}
+# Board tools for a team member's own chat (donna/team_tools.py). No capability switch: being on a board with a role
+# is the permission, and the tools check that role again on every call. `TurnContext.team_tools` names the ones this
+# person's roles allow at all.
+TEAM_TOOLS = {"my_boards", "board_info", "log_board_progress", "board_task", "request_board_meeting", "board_admin"}
 # Tools that write only on this computer and whose result rides along with the reply: they may run while Donna
 # drafts a reply for approval, because nothing reaches the contact until the owner sends the draft.
 DRAFTABLE = {"generate_image", "create_document"}
@@ -94,6 +98,7 @@ class TurnContext:
     history_since: float = 0                # history before this is in the summary
     intro_needed: bool = False              # Donna hasn't introduced herself in this chat yet
     approvals: list = field(default_factory=list)  # approvals created during the turn
+    team_tools: set = field(default_factory=set)   # a team member on a client board: the board tools their roles allow
 
     @property
     def is_contact(self) -> bool:
@@ -137,9 +142,13 @@ def decide(ctx: TurnContext | None, tool, args: dict | None = None) -> str:
     """allow | approve | deny for this tool (and, when known, these arguments)."""
     if ctx is None or ctx.audience == "owner":
         # The owner's approvals follow the permission mode in agent._run_tool.
-        return "deny" if tool.name in CONTACT_ONLY else "allow"
+        return "deny" if tool.name in CONTACT_ONLY | TEAM_TOOLS else "allow"
     if ctx.no_tools or tool.name in OWNER_ONLY:
         return "deny"
+    if tool.name in TEAM_TOOLS:
+        if tool.name not in ctx.team_tools or (ctx.suggest_only and tool.writes):
+            return "deny"
+        return "allow"
     cap = capability_of(tool)
     level = ctx.capabilities.get(cap, "off") if cap else "off"
     if level not in ("on", "approval"):

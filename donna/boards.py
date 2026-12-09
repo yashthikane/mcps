@@ -47,9 +47,11 @@ CAN = {
     "ask": {"admin"},        # ask the board's team now when they are free
     "daily_ask": {"admin"},  # set the time Donna asks them every evening
     "book": {"admin"},       # their meeting is booked straight away (setting board_admins_book); others wait for the owner
+    "stage": {"admin"},      # move the board to another stage (through Donna, not in the poll menu)
 }
 # What a role can do, in words, for the welcome message.
 CAN_WORDS = [("status", "see the status and progress"), ("log", "log updates"), ("task_done", "tick off tasks"), ("add_task", "add tasks"),
+             ("stage", "move the stage"),
              ("availability", "see when the team is free"), ("ask", "ask them for their schedule"), ("schedule", "ask for a meeting"),
              ("add_member", "add team members")]
 DAY_START, DAY_END = 8 * 60, 23 * 60   # the hours a meeting may be placed in, as minutes of the day

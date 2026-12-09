@@ -75,6 +75,22 @@ _NO = re.compile(r"^\s*(no|nope|n|nahi|nahin|nako|can'?t|cannot|won'?t|not (able
 OWNER_CMD = re.compile(r"^\s*(approve|book|decline|reject|cancel)\s+(plan|M\d+)\s*[.!]?\s*$", re.I)
 
 
+def evening_time(raw: str) -> str | None:
+    """"10 pm", "21:30", "9:30" (no am/pm means the evening) → "HH:MM"; "off" → ""; anything else → None."""
+    if _OFF.match(raw or ""):
+        return ""
+    m = _CLOCK.match(raw or "")
+    if not m:
+        return None
+    hour, ap = int(m.group(1)), (m.group(3) or "").lower()
+    hour += 12 if ap == "pm" and hour < 12 else 0
+    hour = 0 if ap == "am" and hour == 12 else hour
+    hour += 12 if not ap and 1 <= hour <= 11 else 0
+    if hour > 23 or int(m.group(2) or 0) > 59:
+        return None
+    return f"{hour:02d}:{int(m.group(2) or 0):02d}"
+
+
 def text_of(settings: dict, key: str, **values) -> str:
     template = (settings.get("board_messages") or {}).get(key) or MESSAGES[key]
     return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), template)
@@ -732,16 +748,8 @@ class TeamLoop:
         if prompt["kind"] == "asktime":   # "10 pm", "21:30" or "off"
             if vote or "daily_ask" not in {a["id"] for a in self._allowed(role)}:
                 return None
-            if _OFF.match(raw):
-                at = ""
-            elif m := _CLOCK.match(raw):
-                hour = int(m.group(1)) + (12 if (m.group(3) or "").lower() == "pm" and int(m.group(1)) < 12 else 0)
-                hour = 0 if (m.group(3) or "").lower() == "am" and hour == 12 else hour
-                hour += 12 if not m.group(3) and 1 <= hour <= 11 else 0   # "10" or "9:30" with no am/pm means the evening
-                if hour > 23 or int(m.group(2) or 0) > 59:
-                    return None
-                at = f"{hour:02d}:{int(m.group(2) or 0):02d}"
-            else:
+            at = evening_time(raw)
+            if at is None:
                 return None
             boards.update(self.store, board["id"], {"ask_time": at}, author=contact["display_name"])
             self._clear(cid)
@@ -839,32 +847,43 @@ class TeamLoop:
                        r"\d{1,3}\s*(min|mins|minutes|m|h|hr|hrs|hour|hours)\b|\b(for|about|on|re)\b", " ", raw, flags=re.I)
         title = re.sub(r"[\s,;:.-]+", " ", title).strip().capitalize()[:120]
         try:
-            m = boards.create_meeting(self.store, board["id"], title or f"{board['name']} sync", day, minutes, start,
-                                      requested_by=contact["display_name"])
+            res = await self.request_meeting(contact, board, title, day, minutes, start)
         except BoardError as e:
             await self._say(conv, str(e), heard=raw)
             return "a meeting request that didn't parse"
-        m = await self.place(m["id"])
         self._clear(contact["id"])
+        m = res["meeting"]
+        if res["booked"]:
+            self.store.add_message(conv["conversation_id"], "user", raw)
+            if not res["told"]:   # attendees already got the link
+                await self._say(conv, self._booked_text(m, settings))
+            return f"booked a meeting on {board['name']}"
+        await self._say(conv, f"Requested: {m['title']} · {res['when']} · {m['minutes']} min. I've asked {owner} to confirm.", heard=raw)
+        return f"asked for a meeting on {board['name']}"
+
+    async def request_meeting(self, contact: dict, board: dict, title: str, day: str, minutes: int = 30, start: str = "") -> dict:
+        """A team member asks for a meeting on their board (the menu and Donna's board tools both end here). It is
+        placed when everyone is free; a board admin's is booked straight away, anyone else's waits for the owner.
+        Returns {"meeting", "booked", "when", "told": the asker already got the link}. Raises BoardError."""
+        m = boards.create_meeting(self.store, board["id"], title or f"{board['name']} sync", day, minutes, start,
+                                  requested_by=contact["display_name"])
+        m = await self.place(m["id"])
         role = boards.role_of(self.store, board["id"], contact["id"]) or "member"
         if m["start"] and self._books(role):   # a board admin's meeting doesn't wait for the owner
             res = await self.book(m["id"], actor=f"contact:{contact['id']}")
             if res["ok"]:
                 m = res["meeting"]
-                self.store.add_message(conv["conversation_id"], "user", raw)
-                if not any(a.get("contact_id") == contact["id"] for a in m["attendees"]):   # attendees already got the link
-                    await self._say(conv, self._booked_text(m, settings))
                 await self.channels.notify_owner(f"{contact['display_name']} booked a meeting on {board['name']}",
                                                  f"{m['title']} · {m['when']} · {m['minutes']} min" + (f"\n{m['meet_link']}" if m["meet_link"] else "")
                                                  + f"\nIt is on your calendar. Reply \"cancel M{m['id']}\" to cancel it.")
-                return f"booked a meeting on {board['name']}"
+                return {"meeting": m, "booked": True, "when": m["when"],
+                        "told": any(a.get("contact_id") == contact["id"] for a in m["attendees"])}
             m = boards.meeting(self.store, m["id"]) or m   # couldn't book (e.g. Calendar not connected): leave it for the owner
-        when = m["when"] if m["start"] else f"{day_label(day)} (no time fits everyone yet)"
-        await self._say(conv, f"Requested: {m['title']} · {when} · {m['minutes']} min. I've asked {owner} to confirm.", heard=raw)
+        when = m["when"] if m["start"] else f"{day_label(m['day'])} (no time fits everyone yet)"
         await self.channels.notify_owner(f"{contact['display_name']} asked for a meeting on {board['name']}",
                                          f"M{m['id']} {m['title']} · {when} · {m['minutes']} min\n{m['note']}\n"
                                          f"Reply \"approve M{m['id']}\" to book it, or open the board.")
-        return f"asked for a meeting on {board['name']}"
+        return {"meeting": m, "booked": False, "when": when, "told": False}
 
     # ================================================================== the clock
     def _ran(self, routine: str, day: str, detail: str = "") -> bool:

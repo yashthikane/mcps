@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .. import (approvals, audit, availability, contact_requests, contacts, expense_drafts, expense_menu, files, identity,
-               images, llm, memory, openwa, pakka, runtime_tools, team_loop)
+               images, llm, memory, openwa, pakka, runtime_tools, team_loop, team_tools)
 from ..agent import call_tool, find_tool
 from ..notify import Note
 from ..permissions import TurnContext
@@ -431,11 +431,13 @@ class ChannelManager:
         if mode == "auto" and self._over_rate(contact["id"], settings):
             mode, why = "suggest", "the reply rate limit was reached"
         intro_needed = identity.needs_introduction(self.store, conv)
+        board_tools = team_tools.allowed(self.store, contact["id"])   # on a client board: they work on it with Donna directly
         ctx = TurnContext(audience="contact", channel_id=msg.channel_id, channel_label=label, contact=contact,
                           channel_conversation_id=conv["id"],
                           capabilities=contacts.effective_capabilities(self.store, contact["id"], msg.channel_id),
-                          suggest_only=mode == "suggest", persist_reply=mode == "auto",
-                          extra_prompt=self._summary_block(conv) + (f"\n\n{flow_note}" if flow_note else ""),
+                          suggest_only=mode == "suggest", persist_reply=mode == "auto", team_tools=board_tools,
+                          extra_prompt=self._summary_block(conv) + (f"\n\n{flow_note}" if flow_note else "")
+                          + team_tools.prompt_block(self.store, contact, identity.owner_name(settings, self.store), board_tools),
                           history_since=conv["summary_upto"], intro_needed=intro_needed)
         self.store.execute("UPDATE channel_messages SET status='processing' WHERE id=?", (inbound,))
         async with self._lock(conv["id"]), self._llm:

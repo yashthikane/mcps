@@ -47,18 +47,21 @@ BUILTIN = [
     {"id": "pakka", "name": "Pakka expenses", "icon": "wallet", "source": "Your Pakka server · built-in", "setup": "pakka",
      "tools": ["expense_balances", "list_shared_expenses", "update_shared_expense", "delete_shared_expense",
                "add_expense_person"]},  # + add_shared_expense / settle_up (drafts, runtime_tools)
+    {"id": "boards", "name": "Client boards", "icon": "board", "source": "Built-in", "setup": None,
+     "tools": ["list_boards", "board_status", "log_board_update", "add_board_task", "note_about_client", "team_availability", "schedule_board_meeting"]},
 ]
 TOOL_GROUP = {t: c["id"] for c in BUILTIN for t in c["tools"]}
 
 # Built-in tools that send, change or delete something always wait for the user's approval.
 CONFIRM = {"send_email", "reply_email", "forward_email", "send_draft", "delete_email",
            "create_event", "update_event", "delete_event", "delete_page", "cancel_scheduled_task",
-           "add_jira_comment", "move_jira_issue", "update_shared_expense", "delete_shared_expense"}
+           "add_jira_comment", "move_jira_issue", "update_shared_expense", "delete_shared_expense",
+           "schedule_board_meeting"}
 # Built-in tools that change something but don't need approval in manual mode. Plan mode hides
 # these and CONFIRM: it may only read.
 WRITES = CONFIRM | {"mark_email", "create_draft", "create_page", "update_page_title", "append_text_to_page",
                     "schedule_task", "snooze_scheduled_task", "generate_image", "create_document",
-                    "upload_to_drive", "add_expense_person"}
+                    "upload_to_drive", "add_expense_person", "log_board_update", "add_board_task", "note_about_client"}
 # External tools whose names look like writes get the same treatment.
 WRITE_WORDS = re.compile(r"(write|edit|delete|remove|move|rename|commit|push|drop|insert|update|create|send|post|put|exec|run)", re.I)
 

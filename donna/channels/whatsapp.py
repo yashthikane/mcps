@@ -229,13 +229,14 @@ class WhatsAppChannel(BaseChannel):
         phone = re.sub(r"\D", "", voter.split("@")[0]) if voter.endswith("@c.us") else ""
         return IncomingMessage(event_id=f"vote:{poll}:{voter}:{stamp}", channel_id=self.id, channel_type=self.type,
                                sender_id=chat, sender_phone=phone, chat_id=chat, message_id=f"vote:{poll}:{stamp}",
-                               message_type="choice", text=selected[0], timestamp=ts, metadata={"poll_id": poll})
+                               message_type="choice", text=selected[0], timestamp=ts,
+                               metadata={"poll_id": poll, "selected": selected})
 
     # ------------------------------------------------------------------ sending
     async def send_menu(self, recipient_id: str, question: str, options: list[str], fallback: str,
-                        idempotency_key: str = "") -> SendResult:
-        """The menu as a single-choice WhatsApp poll (buttons aren't allowed on personal accounts). Falls back to
-        the numbered text when the poll is refused."""
+                        idempotency_key: str = "", multi: bool = False) -> SendResult:
+        """The menu as a WhatsApp poll (buttons aren't allowed on personal accounts): single-choice, or with
+        `multi` several answers. Falls back to the numbered text when the poll is refused."""
         sid = self.config.get("session_id")
         if not sid:
             return SendResult(ok=False, error="WhatsApp isn't connected.")
@@ -243,13 +244,13 @@ class WhatsAppChannel(BaseChannel):
         try:
             r = await self._req("POST", f"/api/sessions/{sid}/messages/send-poll", headers=headers,
                                 json={"chatId": recipient_id, "name": question[:255], "options": [o[:100] for o in options[:12]],
-                                      "allowMultipleAnswers": False})
+                                      "allowMultipleAnswers": bool(multi)})
             return SendResult(ok=True, external_id=str(r.get("messageId", "")))
         except ChannelError as e:
             if e.status in (409, 502):  # it may have been sent: don't add a second menu
                 return SendResult(ok=False, error=str(e), uncertain=True)
             log.info("Poll refused (%s); sending the numbered menu instead", e)
-        return await super().send_menu(recipient_id, question, options, fallback, idempotency_key)
+        return await super().send_menu(recipient_id, question, options, fallback, idempotency_key, multi)
 
     async def send(self, message: OutgoingMessage) -> SendResult:
         sid = self.config.get("session_id")

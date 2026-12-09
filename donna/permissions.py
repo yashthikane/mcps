@@ -150,7 +150,8 @@ def decide(ctx: TurnContext | None, tool, args: dict | None = None) -> str:
         # A contact may leave the owner a reminder, never an AI task: its prompt would run later,
         # unattended, with the owner's permissions.
         if (str(args.get("kind", "reminder")).lower() != "reminder" or str(args.get("permission_mode", "manual")).lower() != "manual"
-                or str(args.get("deliver_to", "")).strip()):  # nor message someone else on the owner's behalf
+                or str(args.get("deliver_to", "")).strip()    # nor message someone else on the owner's behalf
+                or str(args.get("board", "")).strip()):       # nor put it on a client board
             return "deny"
     if tool.name in DRAFT_ONLY and not tool.confirm:
         return "allow"  # only drafts: the approval (if any) comes when they confirm it (expense_drafts.save)

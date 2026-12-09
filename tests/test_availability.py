@@ -220,6 +220,29 @@ async def test_owner_request_commands(mgr, store):
     assert FakeChannel.sent[-1].text == "There's no request R99."
 
 
+async def test_request_decisions_reach_the_contact_only_when_the_owner_says_so(mgr, store):
+    me = contact(store, sender="555", name="Yashraj")
+    contacts.set_owner(store, me["id"])
+    rahul = contact(store)
+    await deliver(mgr, incoming("hi"))
+    ctx = TurnContext(audience="contact", channel_id="fake", contact=rahul, channel_conversation_id=conv_of(store)["id"],
+                      capabilities={"requests": "on"})
+    codes = [contact_requests.record(store, ctx, t, f"Wants {t}")[0]["code"]  # one open request per type
+             for t in ("callback", "personal_message", "general_enquiry", "document_request")]
+    assert len(set(codes)) == 4
+    to_rahul = lambda: [m.text for m in FakeChannel.sent if m.recipient_id == "111"]  # noqa: E731
+    before = len(to_rahul())
+    await deliver(mgr, incoming(f"approve {codes[0]}", sender="555", name="Yashraj"))
+    assert FakeChannel.sent[-1].text == f"Marked {codes[0]} as approved."
+    await deliver(mgr, incoming(f"decline {codes[1]}", sender="555", name="Yashraj"))
+    assert FakeChannel.sent[-1].text == f"Declined {codes[1]}."
+    assert len(to_rahul()) == before  # nobody was told
+    await deliver(mgr, incoming(f"approve {codes[2]} and tell him", sender="555", name="Yashraj"))
+    assert FakeChannel.sent[-1].text == f"Marked {codes[2]} as approved and told Rahul." and len(to_rahul()) == before + 1
+    await deliver(mgr, incoming(f"decline {codes[3]}, tell them", sender="555", name="Yashraj"))
+    assert FakeChannel.sent[-1].text == f"Declined {codes[3]} and told Rahul." and len(to_rahul()) == before + 2
+
+
 # ------------------------------------------------------------------------------ meetings
 async def test_contact_cancelling_their_booked_meeting_removes_it(mgr, store, monkeypatch):
     rahul = contact(store)

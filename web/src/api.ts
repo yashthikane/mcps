@@ -119,6 +119,14 @@ export interface Settings {
   menu_options: { id: MenuOptionId; enabled: boolean }[];
   meeting_default_minutes: number;
   meeting_hours: { start: string; end: string; days: number[] };
+  team_loop_enabled: boolean;
+  team_checkin_time: string;
+  team_nudge_time: string;
+  team_plan_time: string;
+  team_brief_time: string;
+  team_days: number[];
+  team_reminder_minutes: number;
+  board_ai_suggestions: boolean;
 }
 
 /* ------------------------------------------------------------------ availability (your status) */
@@ -354,6 +362,7 @@ export interface ScheduledTask {
   notification_channels: string[];
   permission_mode: PermissionMode;
   deliver_contact_id: string | null;
+  board_id: string | null;   // the client board it belongs to
   last_run_at: string | null;
   next_run_at: string | null;
   last_status?: ExecutionStatus | null;
@@ -376,6 +385,12 @@ export interface TaskInput {
   notification_channels?: string[];
   permission_mode?: PermissionMode;
   deliver_contact_id?: string | null;
+  board_id?: string | null;
+}
+/** One run of a board's scheduled task (GET /scheduled-task-runs). */
+export interface BoardTaskRun {
+  id: string; task_id: string; scheduled_for: string; status: ExecutionStatus; result: string | null; error: string | null;
+  title: string; type: TaskType; timezone: string; deliver_contact_id: string | null;
 }
 
 export interface SchedulerHealth {
@@ -432,6 +447,50 @@ export type PakkaBalances = {
     debts: { from: string; to: string; from_name: string; to_name: string; amount: number }[] }[];
 };
 
+/* ------------------------------------------------------------------ client boards and the team */
+export type Slot = [number, number];  // minutes of the day
+export interface TeamMember {
+  contact_id: string; name: string; email: string; title: string; phone: string; mode: string; paused: boolean;
+  job_hours: { days?: number[]; start?: string; end?: string }; checkin: boolean; reachable: boolean; boards: string[];
+}
+export interface TeamDay extends TeamMember { day: string; answered: boolean; asked: boolean; slots: Slot[]; guess: Slot[]; raw: string; text: string }
+export interface Attendee { contact_id: string; name: string; email: string; kind: "owner" | "team" | "client" }
+export interface BoardMeeting {
+  id: number; board_id: string | null; board_name: string; title: string; day: string; start: string; minutes: number; when: string;
+  status: "suggested" | "booked" | "done" | "cancelled"; attendees: Attendee[]; meet_link: string; note: string; requested_by: string;
+  rsvps: Record<string, { answer: "yes" | "late" | "no"; reason: string }>;
+}
+export interface BoardPerson {
+  id: number; kind: "team" | "client"; contact_id: string | null; name: string; email: string; phone: string; role: string; role_label: string;
+  title?: string; reachable?: boolean;
+}
+export interface BoardEntry { id: number; kind: "update" | "meeting" | "decision" | "stage" | "note"; text: string; author: string; source: string; at: number }
+/** A task on a board. assignee: "" nobody, "owner" you, or a team member's contact id. due: YYYY-MM-DD or "". */
+export interface BoardItem { id: number; text: string; done: number; created_at: number; assignee: string; assignee_name: string; due: string }
+export interface BoardSuggestion { id?: number; text: string; reason: string; action: "meeting" | "item" | "note" }
+export interface Board {
+  id: string; name: string; tagline: string; template: string; stages: string[]; stage: string; stage_since: number | null;
+  cover: string; icon: string; props: Record<string, string>; summary: string; archived: boolean; created_at: number; updated_at: number;
+  about: string; offer: string; context: string;   // the client brief: who they are, what we offer them, context to remember
+}
+export interface BoardCard extends Board { people: number; open_items: number; next_meeting: BoardMeeting | null; last_entry: { text: string; at: number } | null }
+export interface BoardFull extends Board {
+  people: BoardPerson[]; entries: BoardEntry[]; items: BoardItem[]; meetings: BoardMeeting[]; suggestions: BoardSuggestion[];
+  hints: BoardSuggestion[]; team: TeamMember[]; roles: Record<string, string>; today: string;
+}
+export interface BoardsHome {
+  boards: BoardCard[]; templates: Record<string, { label: string; stages: string[] }>; covers: string[]; roles: Record<string, string>;
+  today: string; today_meetings: BoardMeeting[]; waiting: BoardMeeting[];
+}
+export interface TeamOverview {
+  day: string; label: string; today: string; team: TeamDay[]; meetings: BoardMeeting[]; waiting: BoardMeeting[]; runs: Record<string, number>;
+  window: Slot; candidates: { id: string; name: string }[];
+  settings: Pick<Settings, "team_loop_enabled" | "team_checkin_time" | "team_nudge_time" | "team_plan_time" | "team_brief_time" | "team_days" | "team_reminder_minutes" | "board_ai_suggestions">;
+  messages: Record<string, { default: string; text: string }>;
+}
+export interface MeetingResult { ok: boolean; message: string; meeting: BoardMeeting | null }
+
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -459,6 +518,48 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
+  /* client boards and the team */
+  boards: () => request<BoardsHome>("GET", "/boards"),
+  board: (id: string) => request<BoardFull>("GET", `/boards/${id}`),
+  createBoard: (body: { name: string; template: string; tagline?: string; cover?: string }) => request<Board>("POST", "/boards", body),
+  updateBoard: (id: string, patch: Partial<Pick<Board, "name" | "tagline" | "summary" | "about" | "offer" | "context" | "stage" | "props" | "cover" | "icon" | "archived">>) =>
+    request<Board>("PATCH", `/boards/${id}`, patch),
+  deleteBoard: (id: string) => request<{ ok: boolean }>("DELETE", `/boards/${id}`),
+  boardImage: (id: string, slot: "cover" | "icon", file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<Board>("POST", `/boards/${id}/image/${slot}`, fd);
+  },
+  addBoardPerson: (id: string, body: { contact_id?: string; role?: string; name?: string; email?: string; phone?: string }) =>
+    request<BoardPerson[]>("POST", `/boards/${id}/people`, body),
+  updateBoardPerson: (id: string, pid: number, body: { role?: string; name?: string; email?: string; phone?: string }) =>
+    request<BoardPerson[]>("PATCH", `/boards/${id}/people/${pid}`, body),
+  removeBoardPerson: (id: string, pid: number) => request<BoardPerson[]>("DELETE", `/boards/${id}/people/${pid}`),
+  addBoardEntry: (id: string, text: string, kind = "update") => request<BoardEntry>("POST", `/boards/${id}/entries`, { text, kind }),
+  deleteBoardEntry: (id: string, eid: number) => request<{ ok: boolean }>("DELETE", `/boards/${id}/entries/${eid}`),
+  addBoardItem: (id: string, text: string, assignee = "", due = "") => request<BoardItem>("POST", `/boards/${id}/items`, { text, assignee, due }),
+  updateBoardItem: (id: string, iid: number, patch: Partial<Pick<BoardItem, "text" | "assignee" | "due">> & { done?: boolean }) =>
+    request<BoardItem[]>("PATCH", `/boards/${id}/items/${iid}`, patch),
+  setBoardItem: (id: string, iid: number, done: boolean) => request<BoardItem[]>("PATCH", `/boards/${id}/items/${iid}`, { done }),
+  deleteBoardItem: (id: string, iid: number) => request<BoardItem[]>("DELETE", `/boards/${id}/items/${iid}`),
+  refreshSuggestions: (id: string) => request<BoardSuggestion[]>("POST", `/boards/${id}/suggestions/refresh`),
+  setSuggestion: (id: string, sid: number, status: "done" | "dismissed") => request<BoardSuggestion[]>("PATCH", `/boards/${id}/suggestions/${sid}`, { status }),
+  createMeeting: (id: string, body: { title: string; day: string; start?: string; minutes: number; people?: number[]; with_client?: boolean; book?: boolean }) =>
+    request<MeetingResult>("POST", `/boards/${id}/meetings`, body),
+  bookMeeting: (mid: number, body: { day?: string; start?: string } = {}) => request<MeetingResult>("POST", `/meetings/${mid}/book`, body),
+  placeMeeting: (mid: number) => request<BoardMeeting>("POST", `/meetings/${mid}/place`),
+  cancelMeeting: (mid: number) => request<MeetingResult>("POST", `/meetings/${mid}/cancel`),
+  meetings: (start: string, end: string, boardId = "") => request<BoardMeeting[]>("GET", `/meetings?start=${start}&end=${end}&board_id=${boardId}`),
+  team: (day = "") => request<TeamOverview>("GET", `/team${day ? `?day=${day}` : ""}`),
+  createMember: (body: { contact_id?: string; name?: string; phone?: string; email?: string; title?: string; job_hours?: TeamMember["job_hours"] | null; checkin?: boolean }) =>
+    request<TeamMember>("POST", "/team/members", body),
+  updateMember: (cid: string, patch: { name?: string; email?: string; title?: string; job_hours?: TeamMember["job_hours"]; checkin?: boolean }) =>
+    request<TeamMember>("PATCH", `/team/members/${cid}`, patch),
+  removeMember: (cid: string) => request<{ ok: boolean }>("DELETE", `/team/members/${cid}`),
+  askTeam: (contactIds?: string[], day?: string) => request<{ day: string; asked: string[]; skipped: string[] }>("POST", "/team/checkin", { contact_ids: contactIds, day }),
+  planTeam: (day?: string) => request<{ day: string; meetings: BoardMeeting[] }>("POST", "/team/plan", { day }),
+  setMemberAvailability: (contact_id: string, day: string, text: string) => request<unknown>("POST", "/team/availability", { contact_id, day, text }),
+  saveTeamMessages: (messages: Record<string, string>) => request<{ ok: boolean }>("PUT", "/team/messages", { messages }),
   expenseDraft: (id: string) => request<ExpenseDraft>("GET", `/expense-drafts/${id}`),
   saveDraft: (id: string, edits?: DraftEdits) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/save`, { edits: edits ?? null }),
   cancelDraft: (id: string) => request<ExpenseDraft>("POST", `/expense-drafts/${id}/cancel`),
@@ -511,7 +612,8 @@ export const api = {
   openDataFolder: () => request("POST", "/open-data-folder"),
 
   schedulerHealth: () => request<SchedulerHealth>("GET", "/scheduler/health"),
-  tasks: () => request<ScheduledTask[]>("GET", "/scheduled-tasks"),
+  tasks: (boardId = "") => request<ScheduledTask[]>("GET", `/scheduled-tasks${boardId ? `?board_id=${boardId}` : ""}`),
+  boardTaskRuns: (boardId: string) => request<BoardTaskRun[]>("GET", `/scheduled-task-runs?board_id=${boardId}`),
   task: (id: string) => request<ScheduledTask>("GET", `/scheduled-tasks/${id}`),
   createTask: (t: TaskInput) => request<ScheduledTask>("POST", "/scheduled-tasks", t),
   updateTask: (id: string, patch: Partial<TaskInput>) => request<ScheduledTask>("PATCH", `/scheduled-tasks/${id}`, patch),

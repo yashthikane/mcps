@@ -132,9 +132,11 @@ class BaseChannel(ABC):
         """Deliver one message (text at most max_text characters)."""
 
     async def send_menu(self, recipient_id: str, question: str, options: list[str], fallback: str,
-                        idempotency_key: str = "") -> SendResult:
+                        idempotency_key: str = "", multi: bool = False) -> SendResult:
         """A tap-to-choose menu (Donna's away menu). Default: the numbered text `fallback`. Channels with native
-        choices (WhatsApp polls) override this; a choice comes back as an IncomingMessage of type "choice"."""
+        choices (WhatsApp polls) override this; a choice comes back as an IncomingMessage of type "choice".
+        `multi`: several options may be ticked (the team's "when are you free?"); every ticked option is then in
+        the choice message's metadata["selected"]."""
         return await self.send(OutgoingMessage(channel_id=self.id, recipient_id=recipient_id, text=fallback,
                                                idempotency_key=idempotency_key))
 

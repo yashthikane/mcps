@@ -62,7 +62,7 @@ DEFAULT_SETTINGS = {
     "image_model": "flux-2-klein-4b",  # image generation model, an id from images.MODELS
     # Messaging channels (WhatsApp, Telegram). Secrets live in the vault, never here.
     "messaging_enabled": True,        # global kill switch: off = nothing is answered or sent on any channel
-    "require_trigger": True,          # contacts reach Donna only by writing the trigger; everything else is left for you
+    "require_trigger": False,         # True: contacts reach Donna only by writing the trigger; everything else is left for you
     "trigger_word": "@donna",
     "automations_enabled": True,      # off = scheduled tasks are skipped
     "owner_name": "",                 # how Donna refers to you when talking to contacts
@@ -90,6 +90,16 @@ DEFAULT_SETTINGS = {
                      {"id": "callback", "enabled": True}, {"id": "urgent", "enabled": True}],
     "meeting_default_minutes": 30,
     "meeting_hours": {"start": "10:00", "end": "18:00", "days": [0, 1, 2, 3, 4]},  # slots Donna offers (Mon=0)
+    # Client boards: the team's daily loop (donna/team_loop.py). Off until you switch it on in Team.
+    "team_loop_enabled": False,
+    "team_checkin_time": "21:00",     # "when are you free tomorrow?"
+    "team_nudge_time": "22:00",       # one reminder to whoever hasn't answered
+    "team_plan_time": "22:30",        # tomorrow's plan, sent to you
+    "team_brief_time": "08:30",       # today's meetings + "can you join?"
+    "team_days": [0, 1, 2, 3, 4, 5, 6],  # evenings on which Donna asks about the next day (Mon=0)
+    "team_reminder_minutes": 15,
+    "board_ai_suggestions": True,     # one model call per active board each night
+    "board_messages": {},             # your wording for the loop's messages (defaults: team_loop.MESSAGES)
 }
 
 

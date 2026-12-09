@@ -29,10 +29,11 @@ def busy(conversation_id: str) -> bool:
 
 
 async def run_agent_turn(store, hub, conversation_id: str, text: str, ctx: TurnContext | None = None, *,
-                         mode: str = "manual", unattended: bool = False, forced_groups: set[str] | None = None) -> AgentResult:
+                         mode: str = "manual", unattended: bool = False, forced_groups: set[str] | None = None,
+                         hidden_tools: set[str] | None = None) -> AgentResult:
     if busy(conversation_id):
         return AgentResult(error="That conversation is busy.", busy=True)
-    run = Run(conversation_id, unattended=unattended, mode=mode, ctx=ctx)
+    run = Run(conversation_id, unattended=unattended, mode=mode, ctx=ctx, hidden=hidden_tools)
     RUNS[run.id] = run
     result = AgentResult()
     try:

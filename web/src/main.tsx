@@ -10,6 +10,8 @@ import "@fontsource/geist-mono/latin-500.css";
 import "./neon-dusk.css";
 import "./app.css";
 import "./donna.css";
+import "./wa.css";
+import "./boards.css";
 import App from "./App";
 import { ToastProvider } from "./components/ui";
 

@@ -121,6 +121,31 @@ def test_normalise_validates_input(store):
     assert patched["run_at"] == cur["run_at"] and patched["payload"]["message"] == "Stand up and stretch"
 
 
+def test_a_task_can_belong_to_a_client_board(store):
+    from donna import boards
+    svc = service(store)
+    b = boards.create(store, "Kaveri Clinics")
+    v = svc._normalise({"title": "Weekly status", "run_at": "2026-10-01T18:00", "board_id": b["id"]})
+    assert v["payload"]["board_id"] == b["id"]
+    assert tasks._task_out(row(payload=v["payload"]))["board_id"] == b["id"] and tasks._task_out(row())["board_id"] is None
+    with pytest.raises(tasks.TaskError, match="board"):
+        svc._normalise({"title": "x", "run_at": "2026-10-01T18:00", "board_id": "nope"})
+    cur = row(payload={"message": "hi", "board_id": b["id"]})
+    assert svc._normalise({"title": "Renamed"}, cur)["payload"]["board_id"] == b["id"]         # a patch keeps the board
+    assert svc._normalise({"board_id": ""}, cur)["payload"]["board_id"] is None                # and can take it off
+
+
+async def test_a_board_ai_task_starts_from_where_the_board_stands(store, hub, fake_llm):
+    from donna import boards
+    b = boards.create(store, "Kaveri Clinics")
+    boards.update(store, b["id"], {"summary": "Quotation sent, waiting for the client."})
+    r = row(type="ai_task", title="Board summary", payload={"prompt": "Summarise this board's week", "board_id": b["id"]})
+    out = await service(store, pg=RowPg(r), hub=hub).execute(str(r["id"]), str(uuid.uuid4()), datetime.now(timezone.utc))
+    assert out["success"], out
+    asked = store.messages(out["conversation_id"])[0]["content"]
+    assert "Summarise this board's week" in asked and "*Kaveri Clinics* · stage: Lead" in asked and "Quotation sent" in asked
+
+
 async def test_create_rejects_past_one_time_tasks(store):
     svc = service(store)
     with pytest.raises(tasks.TaskError, match="already passed"):
@@ -283,3 +308,23 @@ async def test_postgres_crud_snooze_cancel(store, pg_db):
     await svc.delete(t["id"])
     with pytest.raises(LookupError):
         await svc.get(t["id"])
+
+
+async def test_postgres_tasks_by_client_board(store, pg_db):
+    from donna import boards
+    from donna.notify import Notifier
+    svc = tasks.TaskService(pg_db, FakeScheduler(), Notifier(pg_db), store, None)
+    board = boards.create(store, "Kaveri Clinics", "freelance")
+    when = (datetime.now(timezone.utc) + timedelta(hours=1)).replace(microsecond=0).isoformat()
+    mine = await svc.create({"title": "Send the invoice", "run_at": when, "board_id": board["id"]})
+    other = await svc.create({"title": "Call Mom", "run_at": when})
+    assert mine["board_id"] == board["id"] and other["board_id"] is None
+
+    assert [t["id"] for t in await svc.list(board_id=board["id"])] == [mine["id"]]
+    assert [t["id"] for t in await svc.list(board_id="none")] == [other["id"]]
+    assert {t["id"] for t in await svc.list()} == {mine["id"], other["id"]}
+    assert await svc.board_runs(board["id"]) == []  # nothing has run yet
+
+    await svc.unlink_board(board["id"])  # the board was deleted: its task stays, without a client
+    assert (await svc.get(mine["id"]))["board_id"] is None
+    assert await svc.list(board_id=board["id"]) == []

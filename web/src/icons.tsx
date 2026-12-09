@@ -7,7 +7,8 @@ import {
   Folder01Icon, GitBranchIcon, Globe02Icon, Image01Icon, InboxIcon, Key01Icon, Mail01Icon, Menu01Icon, Message01Icon, NoteEditIcon, Notion01Icon,
   PencilEdit02Icon, PinIcon, PlugSocketIcon, PlusSignIcon, RefreshIcon, ReplyIcon, Search01Icon, SentIcon, Settings01Icon, ShieldCheckIcon,
   SidebarLeftIcon, SlashIcon, SmileIcon, SparklesIcon, StopIcon, SunCloud01Icon, TaskDaily01Icon, Tick02Icon, Upload01Icon,
-  UserGroupIcon, UserMultipleIcon, WhatsappIcon, Wrench01Icon, ZapIcon, News01Icon, GoogleDriveIcon, CheckListIcon, FileAttachmentIcon, Wallet01Icon,
+  UserGroupIcon, UserMultipleIcon, WhatsappIcon, KanbanIcon, Video01Icon, UserAdd01Icon, Camera01Icon, Link01Icon, Flag01Icon,
+  BulbIcon, ArrowLeft01Icon, Mic01Icon, Clock01Icon, CalendarAdd01Icon, Notebook01Icon, Wrench01Icon, ZapIcon, News01Icon, GoogleDriveIcon, CheckListIcon, FileAttachmentIcon, Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 
 /* Short names used across the app → Hugeicons. Unknown names fall back to the sparkle. */
@@ -21,6 +22,8 @@ const ICONS: Record<string, IconSvgElement> = {
   smile: SmileIcon, refresh: RefreshIcon, arrow: ArrowRight02Icon, clock: AlarmClockIcon, brain: Brain01Icon, chevron: ArrowRight01Icon,
   chevdown: ArrowDown01Icon, alert: Alert02Icon, command: CommandIcon, slash: SlashIcon, copy: Copy01Icon, reply: ReplyIcon,
   whatsapp: WhatsappIcon, callback: Call02Icon, meeting: UserGroupIcon, image: Image01Icon,
+  board: KanbanIcon, team: UserGroupIcon, video: Video01Icon, useradd: UserAdd01Icon, camera: Camera01Icon, link: Link01Icon,
+  flag: Flag01Icon, bulb: BulbIcon, back: ArrowLeft01Icon, mic: Mic01Icon, time: Clock01Icon, caladd: CalendarAdd01Icon, notes: Notebook01Icon,
   file: FileAttachmentIcon, news: News01Icon, drive: GoogleDriveIcon, jira: CheckListIcon, wallet: Wallet01Icon,
 };
 

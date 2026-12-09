@@ -36,10 +36,15 @@ TOOLS = [
           {"contact": {"type": "string"}, "limit": {"type": "integer", "description": "Messages to return, default 15, max 50."}},
           ["contact"]),
     _tool("send_message", "messaging",
-          "Have Donna pass a message from the user to a contact on WhatsApp/Telegram. Donna sends it as herself (the "
-          "user's AI assistant), relaying the user's words, never pretending to be the user. `contact` is a name or contact ID; "
-          "`text` is what the user wants them to know.",
-          {"contact": {"type": "string"}, "text": {"type": "string"}}, ["contact", "text"], confirm=True),
+          "Message a contact on WhatsApp/Telegram as Donna, the user's AI assistant, in Donna's own voice. `contact` is a "
+          "name or contact ID. `text` is the exact message they will read, written by you to them: \"Hi Rahul, could you "
+          "share your availability for tomorrow?\". Asking, checking, reminding, informing: all in your voice; refer to "
+          "the user by name, never as \"I\". Don't add who you are (the first message introduces Donna by itself). "
+          "from_owner: true ONLY when the user explicitly says to pass on their own words (\"tell her from me…\", \"say "
+          "that I said…\"); the text is then sent as \"Message from <user>: …\".",
+          {"contact": {"type": "string"}, "text": {"type": "string"},
+           "from_owner": {"type": "boolean", "description": "Pass on the user's own words, attributed to them. Default false."}},
+          ["contact", "text"], confirm=True),
     _tool("list_requests", "requests",
           "Requests people made through Donna (callbacks, meetings, enquiries, messages) with their status and IDs like R12. "
           "status: open (default), completed, rejected, cancelled or all.",
@@ -129,6 +134,11 @@ def available(settings: dict | None = None) -> list[Tool]:
     return [t for t in TOOLS if t.name not in HIDDEN and (t.group != "pakka" or pakka_on)]
 
 
+def _truthy(value) -> bool:
+    """A boolean tool argument, however the model wrote it."""
+    return value is True or str(value).strip().lower() in ("true", "1", "yes")
+
+
 def _match_contact(store, query: str) -> dict | None:
     c = contacts.get(store, query)
     if c:
@@ -209,8 +219,10 @@ async def call(tool: Tool, args: dict, ctx, store=None, conversation_id: str | N
             c = _match_contact(store, str(args.get("contact", "")))
             if not c:
                 return False, "Error: no contact matches that name."
-            # Donna relays; she never sends the owner's words as if the owner typed them.
-            text = identity.relay(c, store.settings(), str(args.get("text", "")), store)
+            # Donna's own voice, unless the owner explicitly asked to pass on their words; never as if the owner typed it.
+            text = str(args.get("text", "")).strip()
+            if _truthy(args.get("from_owner")):
+                text = identity.relay(c, store.settings(), text, store)
             sent = await services.channels.send_to_contact(c["id"], text, author="donna")
             return sent["ok"], sent["detail"] + (f" Sent as: {text}" if sent["ok"] else "")
         if tool.name == "list_requests":

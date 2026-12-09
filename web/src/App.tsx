@@ -11,7 +11,9 @@ import Onboarding from "./components/Onboarding";
 import Palette, { type Command } from "./components/Palette";
 import SettingsPage from "./components/Settings";
 import TasksPage from "./components/Tasks";
-import Sidebar, { type View } from "./components/Sidebar";
+import BoardsPage from "./components/Boards";
+import TeamPage from "./components/Team";
+import Sidebar, { APPS, type View } from "./components/Sidebar";
 import { useToast } from "./components/ui";
 
 const narrow = () => window.matchMedia("(max-width:860px)").matches;
@@ -141,9 +143,9 @@ export default function App() {
   const upsertConv = (c: Conversation) =>
     setConversations((xs) => [c, ...xs.filter((x) => x.id !== c.id)].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at));
 
-  const send = async (text: string, forced: string[]) => {
+  const send = async (text: string, forced: string[], fresh = false) => {
     if (live) return;
-    let cid = activeId;
+    let cid = fresh ? null : activeId;
     if (!cid) {
       try {
         const c = await api.createConversation();
@@ -206,6 +208,14 @@ export default function App() {
   };
   const stop = () => { if (live?.runId) api.cancel(live.runId); };
 
+  /** From another app (the Tasks box): say it to Donna in a new chat, so her normal tools and approvals apply. */
+  const askDonna = (text: string) => {
+    if (live) { toast("Donna is still answering in chat. Try again in a moment.", "warn"); return; }
+    setMessages([]);
+    setView("chat");
+    send(text, [], true);
+  };
+
   const newChat = () => {
     setActiveId(null);
     setMessages([]);
@@ -251,7 +261,9 @@ export default function App() {
     { id: "search", label: "Search conversations", icon: "search", run: () => command("search") },
     { id: "chat", label: "Open Chat", icon: "chat", run: () => setView("chat") },
     ...MODES.map((m) => ({ id: `mode-${m.id}`, label: `Mode: ${m.label}`, icon: m.icon, run: () => setMode(m.id) })),
-    { id: "inbox", label: "Open Inbox (WhatsApp, Telegram, approvals)", icon: "inbox", run: () => setView("inbox") },
+    { id: "inbox", label: "Open Inbox (WhatsApp, Telegram, requests)", icon: "inbox", run: () => setView("inbox") },
+    { id: "boards", label: "Open Client boards", icon: "board", run: () => setView("boards") },
+    { id: "team", label: "Open Team and availability", icon: "team", run: () => setView("team") },
     { id: "contacts", label: "Open Contacts", icon: "users", run: () => setView("contacts") },
     { id: "tasks", label: "Open Tasks", icon: "tasks", run: () => setView("tasks") },
     { id: "new-task", label: "New scheduled task", icon: "clock", run: () => { setView("tasks"); setTaskSignal((n) => n + 1); } },
@@ -290,11 +302,12 @@ export default function App() {
   const claude = health?.provider === "claude_code";
   const status: [string, string] = offline ? ["warn", "Offline"] : health?.groq === "ok" ? ["ok", claude ? "Claude · Ready" : "Groq · Online"]
     : health?.groq === "no_key" ? ["warn", claude ? "Claude Code missing" : "No API key"] : health?.groq === "invalid_key" ? ["err", "Key rejected"] : ["off", "Checking…"];
-  const go = (v: View) => { setView(v); setDrawer(null); };
+  const [taskClient, setTaskClient] = useState("");   // the client board the Tasks page opens filtered to
+  const go = (v: View) => { setView(v); setDrawer(null); setTaskClient(""); };
 
   return (
     <div className={`shell${rail ? " rail" : ""}${drawer === "side" ? " side-open" : ""}`}>
-      <Sidebar view={view} onView={go} status={status} badge={(counts?.approvals ?? 0) + (counts?.escalated ?? 0) + (counts?.requests ?? 0)}
+      <Sidebar view={view} onHome={newChat} status={status}
         conversations={conversations} activeId={activeId} runningId={live?.conversationId ?? null} query={query}
         usage={health?.usage ?? settings?.usage ?? null} searchRef={searchRef} onQuery={setQuery} onCollapse={toggleRail}
         statusCard={<StatusCard data={avail} open={statusOpen} onOpen={() => setStatusOpen(true)} onClose={() => setStatusOpen(false)} onSaved={setAvail} />}
@@ -352,7 +365,17 @@ export default function App() {
       {view === "tasks" && (
         <section className="view scroll" id="view-tasks" aria-label="Tasks">
           <TasksPage defaultTimezone={settings?.timezone || "UTC"} newSignal={taskSignal} onOpenConversation={openConversation}
-            automationsOff={settings?.automations_enabled === false} />
+            automationsOff={settings?.automations_enabled === false} onAsk={askDonna} client={taskClient} />
+        </section>
+      )}
+      {view === "boards" && (
+        <section className="view scroll" id="view-boards" aria-label="Client boards">
+          <BoardsPage onTeam={() => go("team")} onTasks={(id) => { go("tasks"); setTaskClient(id); }} />
+        </section>
+      )}
+      {view === "team" && (
+        <section className="view scroll" id="view-team" aria-label="Team">
+          <TeamPage onBoards={() => go("boards")} />
         </section>
       )}
       {view === "connections" && (
@@ -368,6 +391,7 @@ export default function App() {
         </section>
       )}
 
+        <AppDock view={view} onView={go} badge={(counts?.approvals ?? 0) + (counts?.escalated ?? 0) + (counts?.requests ?? 0)} />
       </main>
 
       <Palette open={palette} commands={commands} onClose={() => setPalette(false)} />
@@ -391,6 +415,21 @@ export default function App() {
           }} />
       )}
     </div>
+  );
+}
+
+/** The apps, as icons under the chat box (and under every other page): Chat, Inbox, Contacts, Tasks, Boards, Team… */
+function AppDock({ view, onView, badge }: { view: View; onView: (v: View) => void; badge: number }) {
+  return (
+    <nav className="appdock" aria-label="Apps">
+      {APPS.map((a) => (
+        <button key={a.id} className={`app a-${a.id}`} aria-current={view === a.id ? "page" : undefined} aria-label={a.label} onClick={() => onView(a.id)}>
+          <span className="app-ic"><Icon name={a.icon} size={19} strokeWidth={1.8} /></span>
+          <span className="app-tip" aria-hidden="true">{a.label}</span>
+          {a.id === "inbox" && badge > 0 && <span className="app-badge" aria-label={`${badge} waiting for you`}>{badge}</span>}
+        </button>
+      ))}
+    </nav>
   );
 }
 

@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Donna · Client boards · mockup v1</title>
+<style>
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-500-normal.woff2") format("woff2");font-weight:500}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-600-normal.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Geist Mono";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-mono@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+:root{
+  --bg:#08090D; --surface:#101018; --elev:#171722; --hover:#20202D; --panel:#0B0C12;
+  --primary:#800E8B; --accent:#5424A8; --bright:#A855F7; --lav:#C9A7FF;
+  --t1:#F5F5F8; --t2:#A5A5B5; --t3:#777786;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.13);
+  --ok:#34D399; --warn:#FBBF24; --err:#F87171;
+  --client:#7DB4FF; --team:#B78BFF; --mile:#FBBF24;
+  --mono:"Geist Mono",ui-monospace,Consolas,monospace; --ease:cubic-bezier(.2,.8,.2,1);
+  --wa-bg:#0b141a; --wa-in:#202c33; --wa-out:#005c4b; --wa-t:#e9edef; --wa-t2:#8696a0; --wa-green:#00a884;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t1);font:13px/1.5 "Geist",system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+svg{display:block}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 18px 70px}
+.intro h1{font-size:21px;font-weight:500;letter-spacing:-.02em}
+.intro p{margin:5px 0 18px;color:var(--t3);max-width:860px}
+.tabs{display:flex;gap:6px;margin:0 0 16px;flex-wrap:wrap}
+.tab{height:32px;padding:0 13px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2)}
+.tab:hover{color:var(--t1)}
+.tab.on{background:var(--elev);color:var(--t1);border-color:rgba(168,85,247,.5)}
+.screen{display:none}.screen.on{display:block}
+.note{margin:0 0 14px;padding:10px 13px;border-radius:12px;border:1px dashed rgba(168,85,247,.35);color:var(--t2);font-size:12.5px;background:rgba(84,36,168,.06);max-width:980px}
+.note b{color:var(--lav);font-weight:500}
+.muted{color:var(--t3)} .mono{font-family:var(--mono)} .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+i[data-i]{display:inline-grid;place-items:center;width:16px;height:16px;flex:none}
+i[data-i] svg{width:100%;height:100%}
+.btn{height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--elev);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;color:var(--t1)}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:linear-gradient(135deg,var(--primary),var(--accent));border-color:transparent}
+.btn.primary:hover{filter:brightness(1.15)}
+.btn.ghost{background:transparent;color:var(--t2)}
+.btn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:8px}
+.btn.sm i[data-i]{width:13px;height:13px}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2);font-size:11.5px;white-space:nowrap}
+.pill.vio{border-color:rgba(168,85,247,.45);background:rgba(168,85,247,.12);color:var(--lav)}
+.pill.grn{border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.09);color:var(--ok)}
+.pill.amb{border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.08);color:var(--warn)}
+.pill.red{border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.08);color:var(--err)}
+.pill i[data-i]{width:12px;height:12px}
+.av{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:10.5px;font-weight:600;color:#fff;flex:none}
+.av.lg{width:34px;height:34px;font-size:13px}
+.av.y{background:#7C3AED}.av.r{background:#0D9488}.av.s{background:#D9507A}.av.m{background:#2563EB}.av.a{background:#64748B}.av.d{background:linear-gradient(135deg,#A855F7,#5424A8)}
+.avs{display:inline-flex}.avs .av{margin-left:-6px;box-shadow:0 0 0 2px var(--surface)}.avs .av:first-child{margin-left:0}
+.who{display:inline-flex;align-items:center;gap:7px}
+
+/* ================= app shell ================= */
+.app{display:grid;grid-template-columns:204px minmax(0,1fr);border:1px solid var(--border);border-radius:20px;background:#090A0F;overflow:hidden;box-shadow:0 40px 120px -60px rgba(128,14,139,.5)}
+.side{padding:12px 10px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--border)}
+.s-top{display:flex;align-items:center;gap:9px;padding:4px 8px 12px;font-weight:500;font-size:14px}
+.orb{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#E9D5FF,#A855F7 45%,#5424A8 80%);box-shadow:0 0 16px rgba(168,85,247,.55)}
+.nv{display:flex;align-items:center;gap:9px;height:32px;padding:0 9px;border-radius:9px;border:0;background:transparent;color:var(--t2);width:100%;text-align:left}
+.nv:hover{background:var(--surface);color:var(--t1)}
+.nv.on{background:var(--elev);color:var(--t1);box-shadow:inset 0 0 0 1px rgba(168,85,247,.35)}
+.nv .new{margin-left:auto;font-size:10px;color:var(--lav);border:1px solid rgba(168,85,247,.4);border-radius:99px;padding:0 6px;line-height:16px}
+.s-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--t3);padding:14px 9px 5px}
+.nv .mi{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-size:10px;font-weight:600;color:#fff;flex:none}
+.s-foot{margin-top:auto;border:1px solid var(--border);border-radius:12px;padding:9px 10px;color:var(--t3);font-size:11.5px;background:var(--surface)}
+.s-foot b{color:var(--t1);font-weight:500;display:block}
+.main{background:var(--panel);min-width:0}
+.topbar{height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid var(--border);color:var(--t3)}
+.topbar b{color:var(--t1);font-weight:500}
+.topbar .sp{flex:1}
+.view{display:none}.view.on{display:block;animation:appear .3s var(--ease)}
+@keyframes appear{from{opacity:0;transform:translateY(6px)}}
+.card{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:14px 16px}
+.card h3,.h3{font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+.card h3 .sp{flex:1}
+.card h3 .pill,.card h3 .legend,.card h3 .seg{text-transform:none;letter-spacing:0;font-weight:400}
+.card h3 a,.lnk{color:var(--lav);text-transform:none;letter-spacing:0;font-size:12px;cursor:pointer;text-decoration:none;background:none;border:0;padding:0}
+
+/* ================= boards home ================= */
+.home,.team{padding:24px 28px 34px}
+.h-row{display:flex;align-items:flex-end;gap:10px;margin-bottom:16px}
+.h-row h2{font-size:22px;font-weight:500;letter-spacing:-.02em}
+.h-row .sub{color:var(--t3);margin-top:2px}
+.h-row .sp{flex:1}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:14px}
+.bcard{border:1px solid var(--border);border-radius:16px;background:var(--surface);overflow:hidden;cursor:pointer;transition:transform .25s var(--ease),border-color .25s,box-shadow .25s;text-align:left;padding:0;color:inherit;display:flex;flex-direction:column}
+.bcard:hover{transform:translateY(-3px);border-color:rgba(168,85,247,.45);box-shadow:0 24px 50px -30px rgba(128,14,139,.7)}
+.bc-cover{height:92px;position:relative;overflow:hidden}
+.bc-cover svg{position:absolute;inset:0;width:100%;height:100%}
+.bc-body{padding:0 15px 14px;position:relative;flex:1;display:flex;flex-direction:column}
+.bc-ic{width:46px;height:46px;border-radius:13px;margin-top:-24px;border:3px solid var(--surface);display:grid;place-items:center;font-weight:600;font-size:19px;color:#fff;position:relative}
+.bc-name{font-size:15.5px;font-weight:500;margin-top:8px;letter-spacing:-.01em}
+.bc-tag{color:var(--t3);font-size:12.5px;margin-bottom:10px}
+.dots{display:flex;gap:4px;align-items:center;margin:2px 0 11px}
+.dots span{height:4px;flex:1;border-radius:2px;background:rgba(255,255,255,.08)}
+.dots span.d{background:var(--bright)}
+.dots span.n{background:linear-gradient(90deg,var(--bright),rgba(168,85,247,.25))}
+.bc-meta{display:flex;align-items:center;gap:7px;color:var(--t2);font-size:12.5px;margin-top:5px}
+.bc-meta i[data-i]{color:var(--t3);width:14px;height:14px}
+.bc-foot{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:13px}
+.bcard.new{border-style:dashed;background:transparent;align-items:center;justify-content:center;min-height:200px;color:var(--t3);gap:8px;padding:16px;text-align:center}
+.bcard.new .plus{width:42px;height:42px;border-radius:12px;border:1px dashed var(--border2);display:grid;place-items:center}
+.bcard.new .plus i{width:20px;height:20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
+@media (max-width:1000px){.two{grid-template-columns:1fr}}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+.row:first-of-type{border-top:0}
+.row .tm{font-family:var(--mono);font-size:12px;color:var(--t2);width:62px;flex:none}
+.row .grow{flex:1;min-width:0}
+.row small{display:block;color:var(--t3);font-size:12px}
+.reason{margin-top:3px;padding:5px 9px;border-left:2px solid var(--err);background:rgba(248,113,113,.06);border-radius:0 7px 7px 0;color:var(--t2);font-size:12px}
+
+/* ================= board page (Notion-like) ================= */
+.cover{height:200px;position:relative;overflow:hidden}
+.cover svg{position:absolute;inset:0;width:100%;height:100%}
+.cover::after{content:"";position:absolute;inset:auto 0 0 0;height:70px;background:linear-gradient(transparent,rgba(11,12,18,.75))}
+.cover-acts{position:absolute;right:16px;bottom:14px;display:flex;gap:6px;opacity:0;transition:opacity .2s;z-index:2}
+.cover:hover .cover-acts{opacity:1}
+.cover-acts .btn{background:rgba(10,10,16,.7);backdrop-filter:blur(8px)}
+.cv-kaveri{background:radial-gradient(110% 150% at 0% 100%,#0b4a5c 0%,transparent 55%),radial-gradient(90% 130% at 100% 0%,#5424A8 0%,transparent 62%),radial-gradient(60% 90% at 55% 65%,#0e7c86 0%,transparent 62%),#0a1020}
+.cv-brew{background:radial-gradient(100% 150% at 100% 100%,#7c2d12 0%,transparent 58%),radial-gradient(90% 130% at 0% 0%,#b45309 0%,transparent 60%),radial-gradient(50% 80% at 50% 50%,#800E8B 0%,transparent 65%),#150c0a}
+.cv-fin{background:radial-gradient(110% 150% at 0% 0%,#3730a3 0%,transparent 58%),radial-gradient(90% 130% at 100% 100%,#800E8B 0%,transparent 60%),radial-gradient(50% 80% at 60% 40%,#1d4ed8 0%,transparent 65%),#0b0b1c}
+.ic-kaveri{background:linear-gradient(135deg,#14b8a6,#0e5f78)}
+.ic-brew{background:linear-gradient(135deg,#f59e0b,#9a3412)}
+.ic-fin{background:linear-gradient(135deg,#818cf8,#4338ca)}
+.page{max-width:980px;margin:0 auto;padding:0 30px 44px;position:relative}
+.bicon{width:92px;height:92px;border-radius:24px;margin-top:-50px;position:relative;z-index:1;border:5px solid var(--panel);display:grid;place-items:center;font-size:40px;font-weight:600;color:#fff;box-shadow:0 14px 40px -14px rgba(0,0,0,.8);cursor:pointer}
+.bicon::after{content:"Change";position:absolute;inset:0;border-radius:19px;background:rgba(0,0,0,.55);display:grid;place-items:center;font-size:12px;font-weight:500;opacity:0;transition:opacity .2s}
+.bicon:hover::after{opacity:1}
+.title{font-size:34px;font-weight:600;letter-spacing:-.035em;margin:14px 0 2px;outline:0;line-height:1.15}
+.tagline{color:var(--t2);font-size:15px;outline:0}
+.props{display:grid;grid-template-columns:132px 1fr 132px 1fr;gap:9px 12px;margin:18px 0 20px;align-items:center}
+.pk{color:var(--t3);display:flex;align-items:center;gap:7px}
+.pk i[data-i]{width:14px;height:14px}
+.pv{display:flex;align-items:center;gap:7px;min-width:0}
+@media (max-width:900px){.props{grid-template-columns:132px 1fr}}
+.subtabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.st{height:36px;padding:0 13px;border:0;background:transparent;color:var(--t3);border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;align-items:center;gap:7px}
+.st:hover{color:var(--t1)}
+.st.on{color:var(--t1);border-bottom-color:var(--bright)}
+.st .n{font-size:10.5px;background:rgba(168,85,247,.2);color:var(--lav);border-radius:99px;padding:0 6px;line-height:16px}
+.pane{display:none}.pane.on{display:block;animation:appear .3s var(--ease)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:1050px){.cols{grid-template-columns:1fr}}
+.stack{display:flex;flex-direction:column;gap:16px}
+/* stage stepper */
+.stepper{display:flex;gap:0}
+.stp{flex:1;position:relative;padding-top:20px;text-align:center;font-size:12px;color:var(--t3)}
+.stp::before{content:"";position:absolute;top:6px;left:0;right:0;height:2px;background:rgba(255,255,255,.08)}
+.stp:first-child::before{left:50%}.stp:last-child::before{right:50%}
+.stp::after{content:"";position:absolute;top:1px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--surface);border:2px solid rgba(255,255,255,.18)}
+.stp.done{color:var(--t2)}.stp.done::before{background:var(--bright)}.stp.done::after{background:var(--bright);border-color:var(--bright)}
+.stp.now{color:var(--t1);font-weight:500}
+.stp.now::before{background:linear-gradient(90deg,var(--bright) 50%,rgba(255,255,255,.08) 50%)}
+.stp.now::after{border-color:var(--bright);background:var(--surface);box-shadow:0 0 0 4px rgba(168,85,247,.22),0 0 14px rgba(168,85,247,.8)}
+.stp small{display:block;color:var(--t3);font-weight:400;font-size:11px}
+/* Donna suggests */
+.sugbox{border:1px solid rgba(168,85,247,.32);border-radius:14px;background:linear-gradient(180deg,rgba(128,14,139,.13),rgba(16,16,24,.9) 60%);padding:14px 16px}
+.sug{display:grid;grid-template-columns:30px 1fr;gap:11px;padding:11px 0;border-top:1px solid var(--border)}
+.sug:first-of-type{border-top:0;padding-top:2px}
+.sug-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(168,85,247,.15);color:var(--lav)}
+.sug b{font-weight:500}
+.why{color:var(--t2);font-size:12.5px;margin:2px 0 8px}
+.why em{font-style:normal;color:var(--t3)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sug.done .acts{color:var(--ok);font-size:12.5px;gap:7px}
+.stand{color:var(--t2);font-size:13.5px;line-height:1.6}
+.stand b{color:var(--t1);font-weight:500}
+.foot{color:var(--t3);font-size:11.5px;margin-top:10px;display:flex;align-items:center;gap:6px}
+.todo{display:flex;gap:9px;padding:6px 0;align-items:flex-start;cursor:pointer}
+.todo .bx{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--border2);flex:none;margin-top:1px;display:grid;place-items:center;color:transparent}
+.todo.x .bx{background:var(--bright);border-color:var(--bright);color:#fff}
+.todo.x .tx{color:var(--t3);text-decoration:line-through}
+.todo small{display:block;color:var(--t3);font-size:11.5px}
+.mini{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:center;margin:7px 0}
+.mini .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.05);position:relative;overflow:hidden}
+.mini .bar i{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--ok)}
+.mini .bar i.q{background:repeating-linear-gradient(135deg,rgba(255,255,255,.22) 0 4px,transparent 4px 8px)}
+/* calendar */
+.cal-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.cal-head b{font-size:16px;font-weight:500}
+.cal-head .sp{flex:1}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--surface);border:1px solid var(--border)}
+.seg button{height:26px;padding:0 10px;border:0;background:transparent;border-radius:7px;color:var(--t2);font-size:12px}
+.seg button.on{background:var(--elev);color:var(--t1);box-shadow:inset 0 0 0 1px rgba(168,85,247,.4)}
+.legend{display:flex;gap:12px;color:var(--t3);font-size:12px;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:8px;height:8px;border-radius:3px;display:inline-block}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--border);gap:1px}
+.dow{background:var(--surface);padding:7px 9px;font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.06em}
+.cell{background:var(--panel);min-height:98px;padding:6px 6px 7px;cursor:pointer;display:flex;flex-direction:column;gap:3px;transition:background .15s}
+.cell:hover{background:#0f1018}
+.cell.out{background:#090a0e}.cell.out .dn{color:rgba(255,255,255,.2)}
+.cell.sel{box-shadow:inset 0 0 0 1.5px var(--bright);background:rgba(168,85,247,.06)}
+.dn{font-size:12px;color:var(--t2);width:22px;height:22px;display:grid;place-items:center;border-radius:50%}
+.cell.today .dn{background:var(--bright);color:#fff;font-weight:600}
+.e{font-size:11px;line-height:1.3;padding:2px 6px;border-radius:5px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;border-left:2px solid var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--t1)}
+.e.client{--c:var(--client)}.e.team{--c:var(--team)}.e.mile{--c:var(--mile)}
+.e.done{opacity:.55}
+.e.sugg{background:transparent;border:1px dashed color-mix(in srgb,var(--c) 70%,transparent);border-left-width:2px;border-left-style:solid;color:var(--t2)}
+.e .bt{font-weight:600;margin-right:3px;color:var(--c)}
+.daybox h4{margin:0 0 2px;font-size:14px;font-weight:500}
+.dev{padding:10px 0;border-top:1px solid var(--border)}
+.dev .t{display:flex;align-items:center;gap:7px;font-weight:500}
+.dev .t i.sw{width:8px;height:8px;border-radius:3px;background:var(--c);display:inline-block;flex:none}
+.dev small{color:var(--t3);display:block;font-size:12px;margin-top:1px}
+/* timeline */
+.composer{display:flex;gap:8px;align-items:center;border:1px solid var(--border2);border-radius:12px;background:var(--surface);padding:6px 6px 6px 12px;margin-bottom:18px}
+.composer input{flex:1;background:transparent;border:0;outline:0;height:30px}
+.tl{position:relative;padding-left:26px}
+.tl::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:1px;background:var(--border2)}
+.tli{position:relative;padding:0 0 20px}
+.tli::before{content:"";position:absolute;left:-23.5px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--panel);border:2px solid var(--c,var(--t3))}
+.tli.client{--c:var(--client)}.tli.team{--c:var(--team)}.tli.mile{--c:var(--mile)}.tli.stage{--c:var(--ok)}
+.tl-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tl-h b{font-weight:500;font-size:13.5px}
+.tl-h time{color:var(--t3);font-size:12px}
+.src{font-size:10.5px;padding:0 7px;line-height:17px;border-radius:99px;border:1px solid var(--border);color:var(--t2);display:inline-flex;align-items:center;gap:4px}
+.src.wispr{color:#fdba74;border-color:rgba(253,186,116,.35)}
+.src.wa{color:#6ee7b7;border-color:rgba(110,231,183,.3)}
+.src.dn{color:var(--lav);border-color:rgba(168,85,247,.4)}
+.tl-b{color:var(--t2);margin-top:4px;max-width:680px}
+.tl-b ul{margin:5px 0 0;padding-left:17px}
+.tl-b li{margin:2px 0}
+.tl-b .k{color:var(--t3);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-top:8px;display:block}
+/* people */
+.ptable{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--surface)}
+.pr{display:grid;grid-template-columns:minmax(150px,1.3fr) 150px minmax(120px,1fr) minmax(150px,1.2fr) 120px;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--border)}
+.pr:first-child{border-top:0;color:var(--t3);font-size:11px;text-transform:uppercase;letter-spacing:.06em;background:rgba(255,255,255,.02)}
+.pr .nm b{font-weight:500;display:block}
+.pr .nm small{color:var(--t3)}
+.pr .pill{justify-self:start}
+select.role{height:28px;border-radius:8px;border:1px solid var(--border);background:var(--elev);padding:0 8px;outline:0;width:100%}
+.addform{display:grid;grid-template-columns:1.2fr 1fr 1.3fr 150px auto;gap:8px;margin-top:10px}
+.addform input,.addform select,.field{height:32px;border-radius:9px;border:1px solid var(--border);background:var(--surface);padding:0 10px;outline:0;min-width:0}
+.addform input:focus,.field:focus{border-color:var(--bright)}
+.sec{font-size:15px;font-weight:500;margin:22px 0 4px;display:flex;align-items:center;gap:8px}
+.sec:first-child{margin-top:0}
+.secsub{color:var(--t3);margin-bottom:10px;font-size:12.5px}
+/* notes */
+.ncard{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:14px 16px;margin-bottom:12px}
+.ncard .top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ncard .top b{font-size:14px;font-weight:500}
+.ncard ul{margin:6px 0 0;padding-left:17px;color:var(--t2)}
+.ncard .k{color:var(--t3);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-top:10px;display:block}
+
+/* ================= team & availability ================= */
+.ci{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:12px 16px;margin-bottom:16px}
+.ci .sp{flex:1}
+.prog{width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--ok);border-radius:3px;transition:width .5s var(--ease)}
+.avgrid{position:relative}
+.hrs{display:grid;grid-template-columns:190px 1fr;margin-bottom:4px}
+.hrs .tk{position:relative;height:16px}
+.hrs .tk span{position:absolute;top:0;font-size:10.5px;color:var(--t3);transform:translateX(-50%);font-family:var(--mono);white-space:nowrap}
+.hrs .tk span:first-child{transform:none}.hrs .tk span:last-child{transform:translateX(-100%)}
+.gr{display:grid;grid-template-columns:190px 1fr;align-items:center;padding:7px 0;border-top:1px solid var(--border)}
+.gr .p{display:flex;align-items:center;gap:9px}
+.gr .p b{font-weight:500;display:block;line-height:1.2}
+.gr .p small{color:var(--t3);font-size:11.5px}
+.trk{position:relative;height:30px;border-radius:8px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 6.25%)}
+.sg{position:absolute;top:3px;bottom:3px;border-radius:6px;font-size:10.5px;display:flex;align-items:center;padding:0 6px;white-space:nowrap;overflow:hidden}
+.sg:empty{padding:0}
+.sg.job{background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 5px,rgba(255,255,255,.03) 5px 10px);color:var(--t3)}
+.sg.free{background:rgba(52,211,153,.24);border:1px solid rgba(52,211,153,.55);color:#a7f3d0}
+.sg.busy{background:rgba(125,180,255,.2);border:1px solid rgba(125,180,255,.45);color:#bfdbfe}
+.sg.guess{border:1px dashed rgba(255,255,255,.3);color:var(--t3)}
+.band{position:absolute;top:18px;bottom:0;border-left:1px solid rgba(52,211,153,.7);border-right:1px solid rgba(52,211,153,.7);background:rgba(52,211,153,.07);pointer-events:none;transition:all .5s var(--ease)}
+.band span{position:absolute;bottom:-21px;right:0;white-space:nowrap;font-size:11.5px;color:var(--ok)}
+.plan{display:grid;grid-template-columns:104px 1fr auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--border)}
+.plan:first-of-type{border-top:0}
+.plan .tm{font-family:var(--mono);font-size:12px;color:var(--t1)}
+.plan small{display:flex;align-items:center;gap:8px;color:var(--t3);font-size:12px;margin-top:3px}
+.plan.okd{opacity:.95}.plan.okd .acts{color:var(--ok);font-size:12.5px}
+
+/* ================= WhatsApp ================= */
+.phones{display:flex;gap:24px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.pcol{width:340px}
+.pcol h2{font-size:14px;font-weight:500;margin:0 0 2px}
+.pcol p{color:var(--t3);font-size:12.5px;margin:0 0 10px;min-height:38px}
+.phone{border-radius:34px;padding:10px;background:#1b1b22;border:1px solid var(--border2);box-shadow:0 30px 80px -40px #000}
+.ph-in{border-radius:26px;overflow:hidden;background:var(--wa-bg);height:640px;display:flex;flex-direction:column}
+.wa-h{display:flex;align-items:center;gap:10px;padding:12px 12px 10px;background:#202c33;color:var(--wa-t)}
+.wa-h small{display:block;color:var(--wa-t2);font-size:11.5px}
+.wa-body{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:6px;background-color:var(--wa-bg);background-image:radial-gradient(rgba(255,255,255,.025) 1px,transparent 1px);background-size:14px 14px;scroll-behavior:smooth}
+.wm{max-width:88%;padding:6px 8px 4px;border-radius:9px;color:var(--wa-t);font-size:13px;line-height:1.4;white-space:pre-line;animation:appear .3s var(--ease)}
+.wm.i{align-self:flex-start;background:var(--wa-in);border-top-left-radius:2px}
+.wm.o{align-self:flex-end;background:var(--wa-out);border-top-right-radius:2px}
+.wm .tmx{display:block;text-align:right;color:rgba(233,237,239,.55);font-size:10.5px;margin-top:2px}
+.wm b{font-weight:600}
+.wday{align-self:center;background:#182229;color:var(--wa-t2);font-size:11px;padding:3px 9px;border-radius:7px;margin:4px 0}
+.poll{min-width:250px;white-space:normal}
+.poll .q{font-weight:600;margin-bottom:2px;white-space:pre-line}
+.poll .sel{color:var(--wa-t2);font-size:11.5px;margin-bottom:5px}
+.opt{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:center;padding:6px 0;cursor:pointer;border:0;background:none;width:100%;text-align:left;color:inherit}
+.opt .c{width:17px;height:17px;border-radius:50%;border:2px solid var(--wa-t2)}
+.opt.sq .c{border-radius:5px}
+.opt.on .c{border-color:var(--wa-green);background:var(--wa-green);box-shadow:inset 0 0 0 3px var(--wa-in)}
+.opt:hover .c{border-color:var(--wa-green)}
+.wa-quick{background:#202c33;padding:8px;display:flex;gap:6px;flex-wrap:wrap;min-height:46px;align-items:center}
+.wa-quick .hint{color:var(--wa-t2);font-size:12px;padding:0 6px}
+.qr{border:1px solid rgba(0,168,132,.6);background:rgba(0,168,132,.12);color:#d1f4ea;border-radius:16px;padding:5px 11px;font-size:12px;text-align:left;line-height:1.3}
+.qr:hover{background:rgba(0,168,132,.25)}
+
+/* ================= schedules & templates ================= */
+.loop{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;margin:6px 0 4px}
+.lp{position:relative;padding:26px 8px 0;text-align:center}
+.lp::before{content:"";position:absolute;top:10px;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--bright))}
+.lp:first-child::before{left:50%}.lp:last-child::before{right:50%}
+.lp::after{content:"";position:absolute;top:4px;left:50%;margin-left:-7px;width:14px;height:14px;border-radius:50%;background:var(--panel);border:2px solid var(--bright)}
+.lp.code::after{background:var(--bright)}
+.lp .tmv{font-family:var(--mono);font-size:11.5px;color:var(--lav)}
+.lp b{display:block;font-weight:500;margin-top:1px}
+.lp small{color:var(--t3);font-size:11.5px;display:block;line-height:1.35;margin-top:2px}
+@media (max-width:1000px){.loop{grid-template-columns:repeat(4,1fr);row-gap:18px}}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:1000px){.g3,.g4,.g2{grid-template-columns:1fr}}
+.sched .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.sched .hd .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(168,85,247,.14);color:var(--lav)}
+.sched .hd b{font-weight:500;font-size:14px;display:block;line-height:1.2}
+.sched .hd small{color:var(--t3)}
+.sched .hd .sp{flex:1}
+.tog{width:34px;height:20px;border-radius:99px;background:var(--bright);border:0;position:relative;flex:none;padding:0}
+.tog::after{content:"";position:absolute;top:2px;left:16px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.tog.off{background:#33333f}.tog.off::after{left:2px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:7px 10px;align-items:center;font-size:12.5px}
+.kv .k{color:var(--t3)}
+.kv input,.kv select{height:28px;border-radius:8px;border:1px solid var(--border);background:var(--elev);padding:0 8px;outline:0;width:100%;min-width:0}
+.days{display:flex;gap:4px}
+.days button{width:26px;height:26px;border-radius:7px;border:1px solid var(--border);background:var(--elev);color:var(--t3);font-size:11px;padding:0}
+.days button.on{background:rgba(168,85,247,.18);border-color:rgba(168,85,247,.5);color:var(--t1)}
+.tpl textarea{width:100%;min-height:120px;border-radius:10px;border:1px solid var(--border);background:var(--panel);padding:10px;outline:0;resize:vertical;font-family:var(--mono);font-size:12px;line-height:1.5}
+.tpl textarea:focus{border-color:var(--bright)}
+.vars{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0 0}
+.vars code{font-family:var(--mono);font-size:11px;background:var(--elev);border:1px solid var(--border);padding:1px 6px;border-radius:6px;color:var(--lav)}
+.prev{background:var(--wa-bg);border-radius:12px;padding:12px;height:100%}
+.prev .wm{max-width:100%}
+.tcard{border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden;cursor:pointer;transition:border-color .2s}
+.tcard:hover,.tcard.on{border-color:rgba(168,85,247,.55)}
+.tcard .tc{height:54px;position:relative;overflow:hidden}
+.tcard .tc svg{position:absolute;inset:0;width:100%;height:100%}
+.tcard .tb{padding:11px 13px 13px}
+.tcard b{font-weight:500;display:block}
+.tcard small{color:var(--t3);display:block;margin:2px 0 8px;font-size:12px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chips span{font-size:10.5px;border:1px solid var(--border);border-radius:99px;padding:0 7px;line-height:18px;color:var(--t2)}
+.conn{display:flex;align-items:center;gap:11px}
+.conn .ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--elev);border:1px solid var(--border);flex:none}
+.conn b{font-weight:500;display:block}
+.conn small{color:var(--t3);font-size:12px}
+.conn .sp{flex:1}
+
+/* ================= scope ================= */
+.ph{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:14px 15px}
+.ph .num{font-family:var(--mono);font-size:11px;color:var(--lav)}
+.ph b{display:block;font-weight:500;font-size:14px;margin:2px 0 6px}
+.ph ul,.ul{margin:0;padding-left:17px;color:var(--t2)}
+.ph li,.ul li{margin:3px 0}
+table.mx{width:100%;border-collapse:collapse;font-size:12.5px}
+.mx th,.mx td{padding:8px 10px;border-top:1px solid var(--border);text-align:center}
+.mx th{color:var(--t3);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-top:0}
+.mx td:first-child,.mx th:first-child{text-align:left;color:var(--t1)}
+.mx .y{color:var(--ok)}.mx .a{color:var(--warn)}.mx .n{color:rgba(255,255,255,.2)}
+.qq{display:grid;grid-template-columns:24px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--border)}
+.qq:first-of-type{border-top:0}
+.qq .n{width:22px;height:22px;border-radius:50%;background:rgba(168,85,247,.16);color:var(--lav);display:grid;place-items:center;font-size:11px;font-weight:600}
+.qq b{font-weight:500}
+.qq p{color:var(--t2);font-size:12.5px}
+
+/* modal + toast */
+.modal{position:fixed;inset:0;background:rgba(4,4,8,.7);backdrop-filter:blur(6px);display:none;place-items:center;z-index:20;padding:20px}
+.modal.on{display:grid}
+.dlg{width:720px;max-width:100%;border:1px solid var(--border2);border-radius:18px;background:var(--panel);padding:20px;animation:appear .3s var(--ease);max-height:92vh;overflow:auto}
+.dlg h2{font-size:17px;font-weight:500;margin-bottom:3px}
+.lab{font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px;display:block}
+.covers{display:flex;gap:8px}
+.covers button{width:92px;height:44px;border-radius:9px;border:2px solid transparent;padding:0;position:relative;overflow:hidden}
+.covers button.on{border-color:var(--bright)}
+.covers button.up{border:1px dashed var(--border2);background:transparent;color:var(--t3);font-size:11.5px;display:grid;place-items:center}
+.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);background:var(--elev);border:1px solid var(--border2);border-radius:12px;padding:10px 14px;opacity:0;transition:all .35s var(--ease);z-index:30;display:flex;gap:8px;align-items:center;box-shadow:0 20px 50px -20px #000}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="intro">
+    <h1>Donna · Client boards · mockup v1</h1>
+    <p>A proposal for client boards, the team's nightly check-in and the morning brief. All names and numbers are sample data. The demo is frozen at <b style="color:var(--t2);font-weight:500">Tue 8 Dec 2026, 9:42 pm</b>, 42 minutes after tonight's check-in went out. Most things are clickable.</p>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-s="home">1 · Boards</button>
+    <button class="tab" data-s="board">2 · A client board</button>
+    <button class="tab" data-s="team">3 · Team &amp; availability</button>
+    <button class="tab" data-s="wa">4 · On WhatsApp</button>
+    <button class="tab" data-s="auto">5 · Schedules &amp; templates</button>
+    <button class="tab" data-s="scope">6 · Scope</button>
+  </nav>
+
+  <!-- ================================================= the web app (tabs 1 to 3) -->
+  <section class="screen on" id="s-app">
+    <div class="app">
+      <aside class="side">
+        <div class="s-top"><span class="orb"></span>Donna</div>
+        <button class="nv"><i data-i="chat"></i>Chat</button>
+        <button class="nv"><i data-i="inbox"></i>Inbox</button>
+        <button class="nv on" data-go="home" id="nv-home"><i data-i="board"></i>Boards<span class="new">new</span></button>
+        <button class="nv" data-go="team" id="nv-team"><i data-i="users"></i>Team<span class="new">new</span></button>
+        <button class="nv"><i data-i="users2"></i>Contacts</button>
+        <button class="nv"><i data-i="clock"></i>Tasks</button>
+        <button class="nv"><i data-i="plug"></i>Connections</button>
+        <button class="nv"><i data-i="gear"></i>Settings</button>
+        <div class="s-lbl">Client boards</div>
+        <button class="nv" data-go="board" id="nv-board"><span class="mi ic-kaveri">K</span>Kaveri Clinics</button>
+        <button class="nv" data-soon><span class="mi ic-brew">B</span>Brewline Coffee</button>
+        <button class="nv" data-soon><span class="mi ic-fin">F</span>Finloop</button>
+        <div class="s-foot"><b>Check-in for tomorrow</b>2 of 3 answered · plan at 10:30 pm</div>
+      </aside>
+
+      <main class="main">
+        <!-- ---------- view: boards home ---------- -->
+        <div class="view on" id="v-home">
+          <div class="topbar"><b>Boards</b><span class="sp"></span><i data-i="search"></i><span>Search boards</span></div>
+          <div class="home">
+            <div class="h-row">
+              <div><h2>Client boards</h2><div class="sub">3 active · Donna has 2 meetings in mind for tomorrow</div></div>
+              <span class="sp"></span>
+              <button class="btn ghost" data-tab="auto"><i data-i="doc"></i>Templates</button>
+              <button class="btn primary" id="newBoard"><i data-i="plus"></i>New board</button>
+            </div>
+            <div class="gallery">
+              <button class="bcard" data-go="board">
+                <div class="bc-cover cv-kaveri"><svg data-cover="waves"></svg></div>
+                <div class="bc-body">
+                  <div class="bc-ic ic-kaveri">K</div>
+                  <div class="bc-name">Kaveri Clinics</div>
+                  <div class="bc-tag">Appointment booking app and clinic dashboard</div>
+                  <div class="dots"><span class="d"></span><span class="d"></span><span class="n"></span><span></span><span></span><span></span><span></span></div>
+                  <div class="bc-meta"><i data-i="flag"></i>Quotation · stage 3 of 7</div>
+                  <div class="bc-meta"><i data-i="cal"></i>Wed 9 Dec, 8:30 pm · Quotation review</div>
+                  <div class="bc-foot"><span class="avs"><span class="av y">Y</span><span class="av r">R</span><span class="av s">S</span></span><span class="pill vio"><i data-i="spark"></i>3 suggestions</span></div>
+                </div>
+              </button>
+              <button class="bcard" data-soon>
+                <div class="bc-cover cv-brew"><svg data-cover="rings"></svg></div>
+                <div class="bc-body">
+                  <div class="bc-ic ic-brew">B</div>
+                  <div class="bc-name">Brewline Coffee</div>
+                  <div class="bc-tag">Online store and subscription checkout</div>
+                  <div class="dots"><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="n"></span><span></span><span></span></div>
+                  <div class="bc-meta"><i data-i="flag"></i>Build · stage 5 of 7</div>
+                  <div class="bc-meta"><i data-i="cal"></i>Thu 10 Dec, 9:00 pm · Sprint review</div>
+                  <div class="bc-foot"><span class="avs"><span class="av y">Y</span><span class="av r">R</span></span><span class="pill vio"><i data-i="spark"></i>1 suggestion</span></div>
+                </div>
+              </button>
+              <button class="bcard" data-soon>
+                <div class="bc-cover cv-fin"><svg data-cover="bars"></svg></div>
+                <div class="bc-body">
+                  <div class="bc-ic ic-fin">F</div>
+                  <div class="bc-name">Finloop</div>
+                  <div class="bc-tag">Finance dashboard for a lending startup</div>
+                  <div class="dots"><span class="d"></span><span class="n"></span><span></span><span></span><span></span><span></span><span></span></div>
+                  <div class="bc-meta"><i data-i="flag"></i>Discussion · stage 2 of 7</div>
+                  <div class="bc-meta"><i data-i="cal"></i>Fri 11 Dec, 8:00 pm · Discovery call 2</div>
+                  <div class="bc-foot"><span class="avs"><span class="av y">Y</span><span class="av s">S</span></span><span class="pill amb">Waiting on client</span></div>
+                </div>
+              </button>
+              <button class="bcard new" id="newBoard2"><span class="plus"><i data-i="plus"></i></span>New board from a template</button>
+            </div>
+
+            <div class="two">
+              <div class="card">
+                <h3>Today · Tue 8 Dec<span class="sp"></span><span class="pill grn"><i data-i="check"></i>Morning brief answered 3 of 3</span></h3>
+                <div class="row"><span class="tm">7:30 pm</span>
+                  <div class="grow"><b style="font-weight:500">Checkout bug triage</b> <span class="muted">· Brewline Coffee · done</span>
+                    <small><span class="ok">Yashraj joined</span> · <span class="ok">Rohan joined</span> · <span class="err">Sneha could not join</span></small>
+                    <div class="reason">Sneha, 8:41 am: "Office release today, stuck till 9."</div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <h3>Tonight's check-in · for Wed 9 Dec<span class="sp"></span><a data-go="team">Open Team</a></h3>
+                <div class="row"><span class="av y">Y</span><div class="grow">Yashraj <small>from your Google Calendar</small></div><span class="pill grn">8:00 to 11:00 pm</span></div>
+                <div class="row"><span class="av r">R</span><div class="grow">Rohan <small>answered 9:06 pm</small></div><span class="pill grn">8:00 to 9:30 pm</span></div>
+                <div class="row"><span class="av s">S</span><div class="grow">Sneha <small>asked 9:00 pm · reminder goes at 10:00 pm</small></div><span class="pill amb">Not answered</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ---------- view: one client board ---------- -->
+        <div class="view" id="v-board">
+          <div class="topbar"><span class="lnk" data-go="home" style="color:var(--t3)">Boards</span><span>/</span><b>Kaveri Clinics</b><span class="sp"></span><span class="pill"><i data-i="users"></i>Shared with Rohan, Sneha</span><i data-i="dots"></i></div>
+          <div class="cover cv-kaveri"><svg data-cover="waves"></svg>
+            <div class="cover-acts"><button class="btn sm" data-toast="In the app: upload a photo or pick a built-in cover"><i data-i="image"></i>Change cover</button><button class="btn sm" data-toast="In the app: drag the photo to reposition it">Reposition</button></div>
+          </div>
+          <div class="page">
+            <div class="bicon ic-kaveri" data-toast="In the app: upload the client's logo as the profile photo">K</div>
+            <h1 class="title" contenteditable spellcheck="false">Kaveri Clinics</h1>
+            <p class="tagline" contenteditable spellcheck="false">Appointment booking app and clinic dashboard for four branches</p>
+            <div class="props">
+              <span class="pk"><i data-i="flag"></i>Stage</span><span class="pv"><span class="pill vio">Quotation</span><span class="muted">5 days in this stage</span></span>
+              <span class="pk"><i data-i="cal"></i>Next meeting</span><span class="pv" id="nextMeet">Wed 9 Dec, 8:30 pm <span class="pill">suggested</span></span>
+              <span class="pk"><i data-i="shield"></i>Board admin</span><span class="pv"><span class="av r">R</span>Rohan Kulkarni</span>
+              <span class="pk"><i data-i="phone"></i>Point of contact</span><span class="pv"><span class="av s">S</span>Sneha Patil</span>
+              <span class="pk"><i data-i="users2"></i>Client owner</span><span class="pv"><span class="av m">M</span>Dr. Meera Joshi</span>
+              <span class="pk"><i data-i="doc"></i>Value</span><span class="pv">₹2.4 L quoted <span class="muted">· not final</span></span>
+              <span class="pk"><i data-i="clock"></i>Started</span><span class="pv">12 Nov 2026</span>
+              <span class="pk"><i data-i="board"></i>Template</span><span class="pv">Freelance client project</span>
+            </div>
+            <div class="subtabs" id="subtabs">
+              <button class="st on" data-p="overview">Overview</button>
+              <button class="st" data-p="calendar">Calendar</button>
+              <button class="st" data-p="progress">Progress<span class="n">7</span></button>
+              <button class="st" data-p="people">People<span class="n">5</span></button>
+              <button class="st" data-p="notes">Meeting notes<span class="n">3</span></button>
+            </div>
+
+            <!-- overview -->
+            <div class="pane on" id="p-overview">
+              <div class="cols">
+                <div class="stack">
+                  <div class="card">
+                    <h3>Stage</h3>
+                    <div class="stepper">
+                      <div class="stp done">Lead<small>12 Nov</small></div>
+                      <div class="stp done">Discussion<small>1 Dec</small></div>
+                      <div class="stp now">Quotation<small>since 3 Dec</small></div>
+                      <div class="stp">Agreement</div><div class="stp">Build</div><div class="stp">Delivery</div><div class="stp">Support</div>
+                    </div>
+                  </div>
+                  <div class="sugbox">
+                    <div class="h3" style="color:var(--lav)"><i data-i="spark"></i>Donna suggests<span style="flex:1"></span><button class="lnk" data-toast="Asks Donna again (one model call)">Refresh</button></div>
+                    <div class="sug" data-sug="review">
+                      <div class="sug-ic"><i data-i="cal"></i></div>
+                      <div><b>Quotation review with Dr. Meera · tomorrow, 8:30 to 9:00 pm</b>
+                        <div class="why">Quote v2 went out on Fri 4 Dec and has had no reply for 4 days. You and Rohan are free 8:00 to 9:30 pm tomorrow. <em>Sneha has not answered yet.</em></div>
+                        <div class="acts"><button class="btn sm primary" data-book="review">Schedule and send invites</button><button class="btn sm" data-toast="Shows other slots when everyone is free">Other time</button><button class="btn sm ghost" data-dismiss>Dismiss</button></div>
+                      </div>
+                    </div>
+                    <div class="sug" data-sug="sync">
+                      <div class="sug-ic"><i data-i="users"></i></div>
+                      <div><b>Team sync before the call · tomorrow, 8:00 to 8:20 pm</b>
+                        <div class="why">Two points from Monday's sync are still open: the payment split and the hosting figure. Settle them before you speak to the client.</div>
+                        <div class="acts"><button class="btn sm primary" data-book="sync">Schedule</button><button class="btn sm ghost" data-dismiss>Dismiss</button></div>
+                      </div>
+                    </div>
+                    <div class="sug" data-sug="host">
+                      <div class="sug-ic"><i data-i="doc"></i></div>
+                      <div><b>Put a fixed hosting figure in the quote</b>
+                        <div class="why">On 3 Dec Dr. Meera asked for a fixed monthly number. Quote v2 says "hosting at actuals". Rohan's comparison on 5 Dec puts it near ₹1,800 a month.</div>
+                        <div class="acts"><button class="btn sm" data-done="Added to open items for Rohan">Add to open items</button><button class="btn sm ghost" data-dismiss>Dismiss</button></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card">
+                    <h3>Where things stand</h3>
+                    <p class="stand">Kaveri Clinics wants one booking app for its four branches and a dashboard for the front desk. <b>Requirements are agreed.</b> Quote v2 (₹2.4 L in three milestones) went out on Fri 4 Dec and has had <b>no reply yet</b>. Two points are open on our side: how the payments are split, and a fixed monthly hosting figure.</p>
+                    <div class="foot"><span class="av d" style="width:16px;height:16px"></span>Written by Donna from 7 entries · updated Mon 7 Dec, 9:40 pm</div>
+                  </div>
+                </div>
+                <div class="stack">
+                  <div class="card">
+                    <h3>Next up<span class="sp"></span><a data-pgo="calendar">Calendar</a></h3>
+                    <div id="nextUp"></div>
+                  </div>
+                  <div class="card">
+                    <h3>Open items</h3>
+                    <div class="todo"><span class="bx"><i data-i="check"></i></span><div class="tx">Decide the payment split: 40/30/30 or 50/50<small>Yashraj</small></div></div>
+                    <div class="todo"><span class="bx"><i data-i="check"></i></span><div class="tx">Put a fixed hosting figure in the quote<small>Rohan</small></div></div>
+                    <div class="todo"><span class="bx"><i data-i="check"></i></span><div class="tx">Collect the branch list and clinic timings<small>Sneha · due Fri 11 Dec</small></div></div>
+                    <div class="todo x"><span class="bx"><i data-i="check"></i></span><div class="tx">Send quote v2<small>Yashraj · 4 Dec</small></div></div>
+                  </div>
+                  <div class="card">
+                    <h3>Tomorrow · Wed 9 Dec<span class="sp"></span><a data-go="team">Team</a></h3>
+                    <div class="mini"><span class="av y">Y</span><div class="bar"><i style="left:81.25%;width:18.75%"></i></div></div>
+                    <div class="mini"><span class="av r">R</span><div class="bar"><i style="left:81.25%;width:9.4%"></i></div></div>
+                    <div class="mini"><span class="av s">S</span><div class="bar"><i class="q" style="left:78%;width:19%"></i></div></div>
+                    <div class="muted" style="font-size:11.5px;margin-top:8px"><span class="ok">Free together 8:00 to 9:30 pm</span>, if Sneha confirms</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- calendar -->
+            <div class="pane" id="p-calendar">
+              <div class="cal-head">
+                <b>December 2026</b>
+                <div class="seg" id="calScope"><button class="on" data-v="one">This board</button><button data-v="all">All boards</button></div>
+                <span class="sp"></span>
+                <div class="legend"><span><i style="background:var(--client)"></i>With client</span><span><i style="background:var(--team)"></i>Team only</span><span><i style="background:var(--mile)"></i>Milestone</span><span><i style="border:1px dashed var(--t2)"></i>Suggested</span></div>
+              </div>
+              <div class="cols">
+                <div class="cal" id="cal"></div>
+                <div class="card daybox" id="dayBox"></div>
+              </div>
+            </div>
+
+            <!-- progress -->
+            <div class="pane" id="p-progress">
+              <div class="composer"><i data-i="plus"></i><input id="logIn" placeholder="Log an update: what happened, what was decided…"><button class="btn sm primary" id="logBtn">Add to progress</button></div>
+              <div class="tl" id="tl">
+                <div class="tli team"><div class="tl-h"><b>Team sync</b><time>Mon 7 Dec, 9:00 pm · 25 min</time><span class="src wispr"><i data-i="mic"></i>notes from Wispr</span></div>
+                  <div class="tl-b">Went through quote v2 line by line before the client replies.
+                    <span class="k">Left open</span><ul><li>Payment split: Yashraj prefers 40/30/30, Rohan 50/50 for cash flow.</li><li>Hosting: client wants a fixed figure, we quoted "at actuals".</li></ul></div></div>
+                <div class="tli"><div class="tl-h"><b>Update</b><time>Sat 5 Dec, 4:12 pm</time><span class="src wa">Rohan on WhatsApp</span></div>
+                  <div class="tl-b">"Compared hosting options. A single Lightsail box plus managed database comes to about ₹1,800 a month for their load."</div></div>
+                <div class="tli mile"><div class="tl-h"><b>Quote v2 sent</b><time>Fri 4 Dec</time><span class="src">Yashraj on web</span></div>
+                  <div class="tl-b">₹2.4 L in three milestones, 10 weeks. SMS reminders removed, WhatsApp reminders added.</div></div>
+                <div class="tli stage"><div class="tl-h"><b>Stage: Discussion → Quotation</b><time>Thu 3 Dec</time><span class="src">Yashraj on web</span></div></div>
+                <div class="tli client"><div class="tl-h"><b>Scope and quote discussion</b><time>Thu 3 Dec, 8:00 pm · 45 min</time><span class="src wispr"><i data-i="mic"></i>notes from Wispr</span></div>
+                  <div class="tl-b">With Dr. Meera and Arjun.
+                    <span class="k">Decided</span><ul><li>Drop SMS reminders from phase 1; use WhatsApp reminders.</li><li>Front-desk dashboard is part of phase 1.</li></ul>
+                    <span class="k">They asked for</span><ul><li>A fixed monthly hosting figure.</li><li>Go-live before the new branch opens in February.</li></ul></div></div>
+                <div class="tli client"><div class="tl-h"><b>Requirements walkthrough</b><time>Tue 1 Dec, 8:30 pm · 60 min</time><span class="src wispr"><i data-i="mic"></i>notes from Wispr</span></div>
+                  <div class="tl-b">Four branches, about 220 appointments a day, bookings on phone and WhatsApp today. Front desk uses a paper register.</div></div>
+                <div class="tli stage"><div class="tl-h"><b>Board created</b><time>Thu 12 Nov</time><span class="src dn">Donna · template "Freelance client project"</span></div></div>
+              </div>
+            </div>
+
+            <!-- people -->
+            <div class="pane" id="p-people">
+              <div class="sec">Team</div>
+              <div class="secsub">The phone is for WhatsApp check-ins and briefs; the email receives calendar invites. Roles apply to this board only.</div>
+              <div class="ptable" id="teamTable">
+                <div class="pr"><span>Name</span><span>Role on this board</span><span>WhatsApp</span><span>Email</span><span>Tomorrow</span></div>
+                <div class="pr"><span class="who nm"><span class="av lg y">Y</span><span><b>Yashraj Thikane</b><small>you</small></span></span><span class="pill vio" style="width:fit-content">Owner</span><span class="mono muted">+91 98•••••410</span><span class="muted">yashraj@example.com</span><span class="pill grn">8 to 11 pm</span></div>
+                <div class="pr"><span class="who nm"><span class="av lg r">R</span><span><b>Rohan Kulkarni</b><small>on 2 boards</small></span></span><select class="role"><option>Board admin</option><option>Team lead</option><option>Point of contact</option><option>Member</option></select><span class="mono muted">+91 97•••••226</span><span class="muted">rohan@example.com</span><span class="pill grn">8 to 9:30 pm</span></div>
+                <div class="pr"><span class="who nm"><span class="av lg s">S</span><span><b>Sneha Patil</b><small>on 2 boards</small></span></span><select class="role"><option>Point of contact</option><option>Board admin</option><option>Team lead</option><option>Member</option></select><span class="mono muted">+91 90•••••873</span><span class="muted">sneha@example.com</span><span class="pill amb">Not answered</span></div>
+              </div>
+              <form class="addform" id="addForm">
+                <input placeholder="Name" required><input placeholder="Phone (WhatsApp)" required><input placeholder="Email" type="email" required>
+                <select><option>Member</option><option>Point of contact</option><option>Team lead</option><option>Board admin</option></select>
+                <button class="btn primary"><i data-i="plus"></i>Add member</button>
+              </form>
+              <div class="sec">Client side</div>
+              <div class="secsub">Donna never messages these people on WhatsApp. They get calendar invites by email, after you approve the meeting.</div>
+              <div class="ptable">
+                <div class="pr"><span>Name</span><span>Role</span><span>Phone</span><span>Email</span><span>Invites</span></div>
+                <div class="pr"><span class="who nm"><span class="av lg m">M</span><span><b>Dr. Meera Joshi</b><small>Founder</small></span></span><span class="pill" style="width:fit-content">Client owner</span><span class="mono muted">+91 98•••••105</span><span class="muted">meera@kaveri.example</span><span class="pill"><i data-i="mail"></i>Email only</span></div>
+                <div class="pr"><span class="who nm"><span class="av lg a">A</span><span><b>Arjun Rao</b><small>Operations</small></span></span><span class="pill" style="width:fit-content">Stakeholder</span><span class="mono muted">+91 99•••••340</span><span class="muted">arjun@kaveri.example</span><span class="pill"><i data-i="mail"></i>Email only</span></div>
+              </div>
+            </div>
+
+            <!-- notes -->
+            <div class="pane" id="p-notes">
+              <div class="ci" style="margin-bottom:14px"><span class="conn"><span class="ico" style="color:#fdba74"><i data-i="mic"></i></span><span><b>Wispr is connected</b><small>20 minutes after a meeting ends, Donna fetches its notes and drafts a progress entry for the board admin to confirm.</small></span></span><span class="sp"></span><button class="btn sm" data-toast="Pick any Wispr meeting and attach it to this board"><i data-i="link"></i>Link a meeting</button></div>
+              <div class="ncard"><div class="top"><b>Team sync</b><span class="muted">Mon 7 Dec · 25 min</span><span class="avs"><span class="av y">Y</span><span class="av r">R</span><span class="av s">S</span></span><span style="flex:1"></span><span class="pill grn"><i data-i="check"></i>In progress log</span></div>
+                <span class="k">Summary</span><ul><li>Quote v2 reviewed; no changes to scope.</li><li>Payment split and hosting figure left open.</li></ul>
+                <span class="k">Action items</span><ul><li>Yashraj: decide the payment split.</li><li>Rohan: fixed hosting figure.</li></ul></div>
+              <div class="ncard"><div class="top"><b>Scope and quote discussion</b><span class="muted">Thu 3 Dec · 45 min</span><span class="avs"><span class="av y">Y</span><span class="av s">S</span><span class="av m">M</span><span class="av a">A</span></span><span style="flex:1"></span><span class="pill grn"><i data-i="check"></i>In progress log</span></div>
+                <span class="k">Summary</span><ul><li>SMS reminders dropped from phase 1 in favour of WhatsApp.</li><li>Client wants go-live before the February branch opening.</li></ul>
+                <span class="k">Action items</span><ul><li>Yashraj: send quote v2 (done 4 Dec).</li><li>Sneha: collect the branch list and timings.</li></ul></div>
+              <div class="ncard"><div class="top"><b>Requirements walkthrough</b><span class="muted">Tue 1 Dec · 60 min</span><span class="avs"><span class="av y">Y</span><span class="av r">R</span><span class="av s">S</span><span class="av m">M</span></span><span style="flex:1"></span><span class="pill grn"><i data-i="check"></i>In progress log</span></div>
+                <span class="k">Summary</span><ul><li>Four branches, about 220 appointments a day, paper register at the front desk.</li></ul></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ---------- view: team ---------- -->
+        <div class="view" id="v-team">
+          <div class="topbar"><b>Team</b><span class="sp"></span><span>3 members · 3 boards</span></div>
+          <div class="team">
+            <div class="h-row">
+              <div><h2>Team &amp; availability</h2><div class="sub">Tomorrow · Wednesday 9 December</div></div>
+              <span class="sp"></span>
+              <div class="seg"><button data-toast="Today's grid, with who joined and who declined">Today</button><button class="on">Tomorrow</button><button data-toast="A seven-day view of everyone's answers">Week</button></div>
+            </div>
+            <div class="ci">
+              <i data-i="moon" style="color:var(--lav);width:18px;height:18px"></i>
+              <div><b style="font-weight:500">Night check-in sent at 9:00 pm</b><div class="muted" id="ciText">2 of 3 answered · Sneha gets one reminder at 10:00 pm</div></div>
+              <span class="sp"></span>
+              <div class="prog"><i id="ciBar" style="width:66%"></i></div>
+              <button class="btn sm" id="simReply">Simulate Sneha's reply</button>
+              <button class="btn sm" data-toast="Reminder sent to Sneha now"><i data-i="bell"></i>Nudge now</button>
+            </div>
+
+            <div class="card" style="padding-bottom:34px">
+              <h3>Who is free when<span class="sp"></span>
+                <span class="legend"><span><i style="background:rgba(52,211,153,.5)"></i>Free (they said so)</span><span><i style="background:rgba(125,180,255,.45)"></i>In a meeting</span><span><i style="background:rgba(255,255,255,.14)"></i>Day job</span><span><i style="border:1px dashed var(--t2)"></i>Usual pattern, not confirmed</span></span></h3>
+              <div class="avgrid" id="avgrid"></div>
+            </div>
+
+            <div class="two">
+              <div class="card">
+                <h3><i data-i="spark" style="color:var(--lav)"></i>Donna's plan for tomorrow<span class="sp"></span><button class="lnk" id="approveAll">Approve all</button></h3>
+                <div class="plan" data-plan="sync"><span class="tm">8:00 – 8:20 pm</span><div><b style="font-weight:500">Team sync</b> <span class="muted">· Kaveri Clinics</span><small><span class="avs"><span class="av y">Y</span><span class="av r">R</span><span class="av s">S</span></span>payment split, hosting figure</small></div><div class="acts"><button class="btn sm primary" data-approve>Approve</button><button class="btn sm ghost" data-toast="Pick another slot when everyone is free">Move</button></div></div>
+                <div class="plan" data-plan="review"><span class="tm">8:30 – 9:00 pm</span><div><b style="font-weight:500">Quotation review</b> <span class="muted">· Kaveri · with client</span><small><span class="avs"><span class="av y">Y</span><span class="av r">R</span><span class="av s">S</span><span class="av m">M</span></span>Dr. Meera by email</small></div><div class="acts"><button class="btn sm primary" data-approve>Approve</button><button class="btn sm ghost" data-toast="Pick another slot when everyone is free">Move</button></div></div>
+                <div class="plan" data-plan="fix"><span class="tm">9:05 – 9:25 pm</span><div><b style="font-weight:500">Checkout fix review</b> <span class="muted">· Brewline Coffee</span><small><span class="avs"><span class="av y">Y</span><span class="av r">R</span></span>follow-up to today's triage</small></div><div class="acts"><button class="btn sm primary" data-approve>Approve</button><button class="btn sm ghost" data-toast="Pick another slot when everyone is free">Move</button></div></div>
+                <div class="foot">Times come from the answers above and your calendar. Approving books a Google Meet and emails the invites.</div>
+              </div>
+              <div class="card">
+                <h3>Members</h3>
+                <div class="row"><span class="av lg y">Y</span><div class="grow"><b style="font-weight:500">Yashraj Thikane</b><small>Owner · availability read from Google Calendar</small></div><span class="pill">3 boards</span></div>
+                <div class="row"><span class="av lg r">R</span><div class="grow"><b style="font-weight:500">Rohan Kulkarni</b><small>Admin on Kaveri Clinics · member on Brewline Coffee · job hours Mon to Fri, 9:30 am to 7 pm</small></div><span class="pill grn">answered 7 of 7 nights</span></div>
+                <div class="row"><span class="av lg s">S</span><div class="grow"><b style="font-weight:500">Sneha Patil</b><small>Point of contact on Kaveri Clinics, Finloop · job hours Mon to Fri, 10 am to 7 pm</small></div><span class="pill amb">answered 5 of 7 nights</span></div>
+                <div class="foot"><button class="btn sm" data-go="board" data-p="people"><i data-i="plus"></i>Add a team member</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <!-- ================================================= WhatsApp -->
+  <section class="screen" id="s-wa">
+    <div class="note"><b>What the team sees.</b> These are a team member's phone, in their normal chat with your number. Donna introduces herself, as she does today. Tap the poll options and the green quick replies to play each conversation. Polls and fixed answers are handled in code; the model is only used to read free text.</div>
+    <div class="phones">
+      <div class="pcol"><h2>1 · Night check-in, 9:00 pm</h2><p>Rohan ticks time bands or types exact times. No trigger word needed while the question is open.</p>
+        <div class="phone"><div class="ph-in"><div class="wa-h"><span class="av lg y">Y</span><div>Yashraj Thikane<small>Donna answers here for Yashraj</small></div></div><div class="wa-body" id="wa1"></div><div class="wa-quick" id="wq1"></div></div></div></div>
+      <div class="pcol"><h2>2 · Morning brief, 8:30 am</h2><p>Today's meetings, then one question. A "no" is followed by a reason, which goes to you.</p>
+        <div class="phone"><div class="ph-in"><div class="wa-h"><span class="av lg y">Y</span><div>Yashraj Thikane<small>Donna answers here for Yashraj</small></div></div><div class="wa-body" id="wa2"></div><div class="wa-quick" id="wq2"></div></div></div></div>
+      <div class="pcol"><h2>3 · A board admin runs a board</h2><p>Rohan is admin on Kaveri Clinics. He picks a board, then what he needs. Try each option.</p>
+        <div class="phone"><div class="ph-in"><div class="wa-h"><span class="av lg y">Y</span><div>Yashraj Thikane<small>Donna answers here for Yashraj</small></div></div><div class="wa-body" id="wa3"></div><div class="wa-quick" id="wq3"></div></div></div></div>
+    </div>
+  </section>
+
+  <!-- ================================================= schedules & templates -->
+  <section class="screen" id="s-auto">
+    <div class="card" style="margin-bottom:16px">
+      <h3>The daily loop<span class="sp"></span><span class="legend"><span><i style="background:var(--bright);border-radius:50%"></i>Done in code, no model call</span><span><i style="border:2px solid var(--bright);border-radius:50%"></i>One model call</span></span></h3>
+      <div class="loop">
+        <div class="lp code"><span class="tmv">9:00 pm</span><b>Ask</b><small>Poll to each member: free tomorrow?</small></div>
+        <div class="lp code"><span class="tmv">10:00 pm</span><b>Nudge</b><small>One reminder to anyone silent</small></div>
+        <div class="lp code"><span class="tmv">10:30 pm</span><b>Plan</b><small>Overlaps become a meeting plan</small></div>
+        <div class="lp code"><span class="tmv">you</span><b>Approve</b><small>Web or "approve M12". Meet + email invites go out</small></div>
+        <div class="lp code"><span class="tmv">8:30 am</span><b>Brief</b><small>Today's meetings. Joining? If not, why</small></div>
+        <div class="lp code"><span class="tmv">−15 min</span><b>Remind</b><small>To everyone who said yes</small></div>
+        <div class="lp"><span class="tmv">+20 min</span><b>Notes</b><small>Wispr notes become a progress entry</small></div>
+        <div class="lp"><span class="tmv">nightly</span><b>Suggest</b><small>Next steps for each board</small></div>
+      </div>
+    </div>
+
+    <div class="g3" style="margin-bottom:16px">
+      <div class="card sched">
+        <div class="hd"><span class="ico"><i data-i="moon"></i></span><div><b>Night check-in</b><small>Asks about tomorrow</small></div><span class="sp"></span><button class="tog" aria-label="On"></button></div>
+        <div class="kv">
+          <span class="k">Ask at</span><input type="time" value="21:00">
+          <span class="k">Remind once at</span><input type="time" value="22:00">
+          <span class="k">Days</span><div class="days"><button class="on">M</button><button class="on">T</button><button class="on">W</button><button class="on">T</button><button class="on">F</button><button>S</button><button class="on">S</button></div>
+          <span class="k">Who</span><select><option>Everyone with a possible meeting tomorrow</option><option>Every team member</option></select>
+          <span class="k">Answer by</span><select><option>Poll with time bands, or typed times</option><option>Typed times only</option></select>
+        </div>
+      </div>
+      <div class="card sched">
+        <div class="hd"><span class="ico"><i data-i="spark"></i></span><div><b>Tomorrow's plan</b><small>Sent to you for approval</small></div><span class="sp"></span><button class="tog" aria-label="On"></button></div>
+        <div class="kv">
+          <span class="k">Build at</span><input type="time" value="22:30">
+          <span class="k">Meeting hours</span><select><option>7:00 pm to 10:30 pm on weekdays</option></select>
+          <span class="k">Gap between</span><select><option>5 minutes</option><option>10 minutes</option></select>
+          <span class="k">Team-only</span><select><option>Board admin may approve</option><option>Only I approve</option></select>
+          <span class="k">With client</span><select disabled><option>Only I approve</option></select>
+        </div>
+      </div>
+      <div class="card sched">
+        <div class="hd"><span class="ico"><i data-i="sun"></i></span><div><b>Morning brief</b><small>Today's meetings and "can you join?"</small></div><span class="sp"></span><button class="tog" aria-label="On"></button></div>
+        <div class="kv">
+          <span class="k">Send at</span><input type="time" value="08:30">
+          <span class="k">If no meetings</span><select><option>Send nothing</option><option>Say "nothing today"</option></select>
+          <span class="k">On "no"</span><select><option>Ask for a reason, tell me and the admin</option></select>
+          <span class="k">Reminder</span><select><option>15 minutes before</option><option>30 minutes before</option><option>None</option></select>
+          <span class="k">Also email</span><select><option>No, WhatsApp only</option><option>Yes</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card tpl" style="margin-bottom:16px">
+      <h3>Message templates<span class="sp"></span><div class="seg" id="tplSeg"><button class="on" data-t="night">Night check-in</button><button data-t="morning">Morning brief</button><button data-t="reason">Asking for a reason</button><button data-t="plan">Tomorrow's plan</button></div></h3>
+      <div class="g2">
+        <div><textarea id="tplText" spellcheck="false"></textarea>
+          <div class="vars"><code>{name}</code><code>{day}</code><code>{meetings}</code><code>{meeting}</code><code>{owner}</code></div></div>
+        <div class="prev"><div class="wm i" id="tplPrev" style="white-space:pre-line"></div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Board templates<span class="sp"></span><button class="lnk" data-toast="A template is a list of stages, sections and starting open items">New template</button></h3>
+      <div class="g4">
+        <div class="tcard on"><div class="tc cv-kaveri"><svg data-cover="waves"></svg></div><div class="tb"><b>Freelance client project</b><small>From first call to support</small><div class="chips"><span>Lead</span><span>Discussion</span><span>Quotation</span><span>Agreement</span><span>Build</span><span>Delivery</span><span>Support</span></div></div></div>
+        <div class="tcard"><div class="tc cv-brew"><svg data-cover="rings"></svg></div><div class="tb"><b>Retainer or support</b><small>Ongoing monthly work</small><div class="chips"><span>Onboarding</span><span>Active</span><span>Review</span><span>Renewal</span></div></div></div>
+        <div class="tcard"><div class="tc cv-fin"><svg data-cover="bars"></svg></div><div class="tb"><b>Product discovery</b><small>Short paid research</small><div class="chips"><span>Brief</span><span>Research</span><span>Proposal</span><span>Decision</span></div></div></div>
+        <div class="tcard"><div class="tc" style="background:linear-gradient(135deg,#1f2937,#5424A8)"><svg data-cover="dots"></svg></div><div class="tb"><b>Internal project</b><small>Your own products</small><div class="chips"><span>Idea</span><span>Plan</span><span>Build</span><span>Ship</span></div></div></div>
+      </div>
+    </div>
+
+    <div class="g3">
+      <div class="card conn"><span class="ico" style="color:#25D366"><i data-i="chat"></i></span><div><b>WhatsApp</b><small>Check-ins, briefs, the boards menu</small></div><span class="sp"></span><span class="pill grn">Connected</span></div>
+      <div class="card conn"><span class="ico" style="color:var(--client)"><i data-i="cal"></i></span><div><b>Google Calendar and Meet</b><small>Events, Meet links, email invites</small></div><span class="sp"></span><span class="pill grn">Connected</span></div>
+      <div class="card conn"><span class="ico" style="color:#fdba74"><i data-i="mic"></i></span><div><b>Wispr</b><small>Meeting notes into the progress log</small></div><span class="sp"></span><button class="btn sm primary" data-toast="Opens Wispr's sign-in in your browser">Sign in</button></div>
+    </div>
+  </section>
+
+  <!-- ================================================= scope -->
+  <section class="screen" id="s-scope">
+    <div class="note"><b>Short version.</b> The full write-up is in <span class="mono">docs/Donna_Client_Board_Scope.md</span>. This page is the part to react to.</div>
+    <div class="h3" style="margin:4px 0 10px">Four phases, each usable on its own</div>
+    <div class="g4" style="margin-bottom:18px">
+      <div class="ph"><span class="num">PHASE 1</span><b>Team and daily loop</b><ul><li>Team members with phone, email, role</li><li>A basic board: cover, stage, people, progress</li><li>Night check-in, one nudge</li><li>Availability grid</li><li>Morning brief with yes / no + reason</li></ul></div>
+      <div class="ph"><span class="num">PHASE 2</span><b>Meetings</b><ul><li>10:30 pm plan from real overlaps</li><li>Approve on web or phone</li><li>Google Meet + email invites</li><li>Calendar tab</li><li>Decline → tell owner, offer a new slot</li></ul></div>
+      <div class="ph"><span class="num">PHASE 3</span><b>Boards from WhatsApp</b><ul><li>"@donna boards" menu</li><li>Role permissions per board</li><li>Log updates, book team meetings</li><li>Add members, with your approval</li></ul></div>
+      <div class="ph"><span class="num">PHASE 4</span><b>Donna knows the board</b><ul><li>Rolling summary of each board</li><li>Nightly suggestions with reasons</li><li>Wispr notes into progress</li><li>Template editor</li></ul></div>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <h3>Roles on a board<span class="sp"></span><span class="legend"><span class="ok">● can</span><span class="warn">◐ asks you first</span><span>– cannot</span></span></h3>
+      <table class="mx">
+        <tr><th>What they can do</th><th>Owner</th><th>Board admin</th><th>Team lead</th><th>Point of contact</th><th>Member</th></tr>
+        <tr><td>Answer the check-in and "can you join?"</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td></tr>
+        <tr><td>See status, upcoming meetings, progress</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td></tr>
+        <tr><td>Log an update</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td></tr>
+        <tr><td>See the team's availability</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="n">–</td><td class="n">–</td></tr>
+        <tr><td>Book a team-only meeting</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="a">◐</td><td class="n">–</td></tr>
+        <tr><td>Book a meeting that includes the client</td><td class="y">●</td><td class="a">◐</td><td class="a">◐</td><td class="a">◐</td><td class="n">–</td></tr>
+        <tr><td>Change the stage</td><td class="y">●</td><td class="y">●</td><td class="a">◐</td><td class="n">–</td><td class="n">–</td></tr>
+        <tr><td>Add or remove a team member</td><td class="y">●</td><td class="a">◐</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+        <tr><td>Create boards, change roles, edit templates</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      </table>
+    </div>
+
+    <div class="g2" style="margin-bottom:18px">
+      <div class="card"><h3>Built on what Donna already has</h3>
+        <ul class="ul"><li><b style="font-weight:500;color:var(--t1)">Team members</b> are contacts, with capabilities set from their role.</li><li><b style="font-weight:500;color:var(--t1)">9 pm and 8:30 am</b> are tasks in the existing scheduler.</li><li><b style="font-weight:500;color:var(--t1)">Polls and menus</b> reuse the away menu and the expenses menu, answered in code.</li><li><b style="font-weight:500;color:var(--t1)">Approvals</b> are the Inbox approvals and "approve CODE" on your phone.</li><li><b style="font-weight:500;color:var(--t1)">Invites</b> are Google Calendar events with Meet; Google sends the emails.</li><li><b style="font-weight:500;color:var(--t1)">Wispr</b> connects as an MCP server; Donna needs a sign-in step added for it.</li></ul></div>
+      <div class="card"><h3>Guardrails</h3>
+        <ul class="ul"><li>Donna never picks a time nobody gave: slots come from answers and your calendar, in code.</li><li>Anything that reaches a client waits for you.</li><li>A new phone number gets access only after you approve it once.</li><li>A member sees only the boards they are on.</li><li>No answer means "not answered", never a guess.</li><li>About 15 Groq requests a day for 3 people and 5 boards (limit: 1,000).</li></ul></div>
+    </div>
+
+    <div class="card"><h3>Questions for you</h3>
+      <div class="qq"><span class="n">1</span><div><b>Times and days.</b><p>9:00 pm ask, 10:00 pm reminder, 10:30 pm plan, 8:30 am brief. Your note mentioned noon in one place. Which days of the week?</p></div></div>
+      <div class="qq"><span class="n">2</span><div><b>Who approves the plan?</b><p>I assumed you, with board admins allowed to approve team-only meetings on their board.</p></div></div>
+      <div class="qq"><span class="n">3</span><div><b>Clients on WhatsApp.</b><p>Kept out for now: clients only get email invites. Do you want client reminders on WhatsApp later?</p></div></div>
+      <div class="qq"><span class="n">4</span><div><b>Roles.</b><p>Five roles are shown. For a team of three, would owner, admin and member be enough?</p></div></div>
+      <div class="qq"><span class="n">5</span><div><b>How people answer.</b><p>A poll with time bands plus typed times. Or typed times only?</p></div></div>
+      <div class="qq"><span class="n">6</span><div><b>Wispr.</b><p>Are client calls recorded there too? Their notes would become part of the board's memory.</p></div></div>
+      <div class="qq"><span class="n">7</span><div><b>Your number.</b><p>Check-ins come from your own WhatsApp number, introduced as Donna. Is that fine for the team?</p></div></div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="modal"><div class="dlg" id="dlg"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+
+/* ---------- icons (simple stroke set, stands in for Hugeicons) ---------- */
+const P={
+  chat:'M4 5h16v11H9l-5 4z', inbox:'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5', board:'M3 4h18v16H3zM3 9h18M9 9v11',
+  users:'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.3a3.5 3.5 0 010 6.4M18 14.8c1.9.8 3.1 2.6 3.5 5.2',
+  users2:'M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20.5c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6',
+  clock:'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', plug:'M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4',
+  gear:'M12 15.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+  plus:'M12 5v14M5 12h14', cal:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', check:'M5 12.5l4.5 4.5L19 7.5',
+  spark:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  mic:'M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM6 11a6 6 0 0012 0M12 17v4', mail:'M3 6h18v12H3zM3 7l9 6 9-6',
+  phone:'M6 3h4l1.5 5-2.5 1.5a11 11 0 005.5 5.5L16 12.5l5 1.5v4a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z',
+  link:'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
+  image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9.5a1 1 0 100-2 1 1 0 000 2z', bell:'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0',
+  flag:'M5 21V4M5 4h12l-2 4 2 4H5', doc:'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', moon:'M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z',
+  sun:'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+  shield:'M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z', dots:'M5 12h.01M12 12h.01M19 12h.01', search:'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4'
+};
+function icons(root=document){ $$('i[data-i]',root).forEach(el=>{ if(el.firstChild) return; const d=P[el.dataset.i];
+  if(d) el.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`; }); }
+
+/* ---------- generated covers (stand in for uploaded photos) ---------- */
+function cover(svg){ const k=svg.dataset.cover, W=1200, H=260; let s='';
+  if(k==='waves'){ for(let i=0;i<18;i++){ const y=20+i*15; let d=''; for(let x=0;x<=W;x+=30){ const yy=y+Math.sin(x/170+i*.42)*(8+i*1.5)+Math.sin(x/57+i*1.3)*3.5; d+=(x?' L':'M')+x+' '+yy.toFixed(1); }
+      s+=`<path d="${d}" fill="none" stroke="rgba(190,245,255,${(.05+i*.011).toFixed(3)})" stroke-width="1.1"/>`; } }
+  else if(k==='rings'){ [[260,150],[820,60],[1040,210]].forEach(([cx,cy])=>{ for(let r=18;r<260;r+=17) s+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,214,170,${(.17-r/2000).toFixed(3)})" stroke-width="1"/>`; }); }
+  else if(k==='bars'){ for(let i=0;i<60;i++){ const h=30+Math.abs(Math.sin(i*.37)*90+Math.sin(i*1.7)*40)+i*1.2; s+=`<rect x="${i*20+4}" y="${(H-h).toFixed(1)}" width="11" height="${h.toFixed(1)}" rx="2" fill="rgba(199,210,254,${i%5===0?.15:.07})"/>`; }
+    s+=`<path d="M0 ${H-70} ${Array.from({length:61},(_,i)=>`L${i*20} ${(H-70-i*1.9-Math.sin(i*.5)*18).toFixed(1)}`).join(' ')}" fill="none" stroke="rgba(224,231,255,.45)" stroke-width="1.5"/>`; }
+  else { for(let y=14;y<H;y+=22) for(let x=14;x<W;x+=22) s+=`<circle cx="${x}" cy="${y}" r="1.6" fill="rgba(233,213,255,${(.05+.22*Math.abs(Math.sin(x*.011+y*.03))).toFixed(2)})"/>`; }
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio','xMidYMid slice'); svg.innerHTML=s; }
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg){ const t=$('#toast'); t.innerHTML='<i data-i="check" style="color:var(--ok)"></i><span></span>'; $('span',t).textContent=msg; icons(t);
+  t.classList.add('on'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),2800); }
+
+/* ---------- navigation ---------- */
+const APP=['home','board','team'];
+function show(s,pane){
+  $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.s===s));
+  const app=APP.includes(s);
+  $('#s-app').classList.toggle('on',app);
+  ['wa','auto','scope'].forEach(k=>$('#s-'+k).classList.toggle('on',k===s));
+  if(app) APP.forEach(v=>{ $('#v-'+v).classList.toggle('on',v===s); $('#nv-'+v).classList.toggle('on',v===s); });
+  if(pane) showPane(pane);
+  if($('#tabs').getBoundingClientRect().top<0) $('#tabs').scrollIntoView({block:'start'});
+}
+function showPane(p){ $$('#subtabs .st').forEach(b=>b.classList.toggle('on',b.dataset.p===p)); $$('.pane').forEach(x=>x.classList.toggle('on',x.id==='p-'+p)); }
+
+/* ---------- calendar ---------- */
+const EV=[
+  {d:'2026-12-01',t:'8:30 pm',n:'Requirements walkthrough',k:'client',b:'K',st:'done',who:'Yashraj, Rohan, Sneha, Dr. Meera'},
+  {d:'2026-12-03',t:'8:00 pm',n:'Scope and quote discussion',k:'client',b:'K',st:'done',who:'Yashraj, Sneha, Dr. Meera, Arjun'},
+  {d:'2026-12-04',t:'',n:'Quote v2 sent',k:'mile',b:'K',st:'done'},
+  {d:'2026-12-07',t:'9:00 pm',n:'Team sync',k:'team',b:'K',st:'done',who:'Yashraj, Rohan, Sneha'},
+  {id:'sync',d:'2026-12-09',t:'8:00 pm',n:'Team sync',k:'team',b:'K',st:'sugg',who:'Yashraj, Rohan, Sneha'},
+  {id:'review',d:'2026-12-09',t:'8:30 pm',n:'Quotation review',k:'client',b:'K',st:'sugg',who:'Yashraj, Rohan, Sneha, Dr. Meera (email invite)'},
+  {d:'2026-12-11',t:'',n:'Branch list due',k:'mile',b:'K',st:'plan'},
+  {d:'2026-12-14',t:'',n:'Target: agreement signed',k:'mile',b:'K',st:'plan'},
+  {d:'2026-12-16',t:'8:30 pm',n:'Kickoff',k:'client',b:'K',st:'plan',who:'Whole team, Dr. Meera, Arjun'},
+  {d:'2026-12-23',t:'8:30 pm',n:'Design review 1',k:'client',b:'K',st:'plan'},
+  {d:'2026-12-30',t:'',n:'Milestone 1 demo',k:'mile',b:'K',st:'plan'},
+  {d:'2026-12-02',t:'9:00 pm',n:'Sprint review',k:'client',b:'B',st:'done'},
+  {d:'2026-12-08',t:'7:30 pm',n:'Checkout bug triage',k:'team',b:'B',st:'done',who:'Yashraj, Rohan'},
+  {id:'fix',d:'2026-12-09',t:'9:05 pm',n:'Checkout fix review',k:'team',b:'B',st:'sugg',who:'Yashraj, Rohan'},
+  {d:'2026-12-10',t:'9:00 pm',n:'Sprint review',k:'client',b:'B',st:'plan'},
+  {d:'2026-12-18',t:'',n:'Store launch',k:'mile',b:'B',st:'plan'},
+  {d:'2026-12-04',t:'8:00 pm',n:'Discovery call 1',k:'client',b:'F',st:'done'},
+  {d:'2026-12-11',t:'8:00 pm',n:'Discovery call 2',k:'client',b:'F',st:'plan'},
+  {d:'2026-12-21',t:'',n:'Proposal due',k:'mile',b:'F',st:'plan'}
+];
+const BN={K:'Kaveri Clinics',B:'Brewline Coffee',F:'Finloop'}, TODAY='2026-12-08';
+const ST={done:'Done',sugg:'Suggested by Donna',plan:'Planned',booked:'Booked · invites sent'};
+let calAll=false, selDay='2026-12-09';
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const at=k=>new Date(k+'T00:00');
+const evs=day=>EV.filter(e=>e.d===day&&(calAll||e.b==='K'));
+const tone=e=>e.k==='team'?'team':e.k==='mile'?'mile':'client';
+function renderCal(){
+  let h=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<35;i++){ const d=new Date(2026,10,30+i), k=iso(d);
+    h+=`<div class="cell ${d.getMonth()!==11?'out':''} ${k===TODAY?'today':''} ${k===selDay?'sel':''}" data-day="${k}"><span class="dn">${d.getDate()}</span>`+
+      evs(k).slice(0,3).map(e=>`<div class="e ${e.k} ${e.st==='done'?'done':''} ${e.st==='sugg'?'sugg':''}" title="${[e.t,e.n].filter(Boolean).join(' ')}">${calAll?`<span class="bt">${e.b}</span>`:''}${e.n}</div>`).join('')+'</div>'; }
+  $('#cal').innerHTML=h; renderDay(); renderNext();
+}
+function renderDay(){ const list=evs(selDay);
+  $('#dayBox').innerHTML=`<h4>${at(selDay).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</h4><div class="muted" style="margin-bottom:8px">${selDay===TODAY?'Today':selDay==='2026-12-09'?'Tomorrow':list.length?'':'Nothing planned'}</div>`+
+    list.map(e=>`<div class="dev" style="--c:var(--${tone(e)})"><div class="t"><i class="sw"></i>${e.n}</div><small>${[e.t,calAll?BN[e.b]:'',ST[e.st]].filter(Boolean).join(' · ')}</small>${e.who?`<small>${e.who}</small>`:''}${e.st==='sugg'&&e.id?`<div class="acts" style="margin-top:7px"><button class="btn sm primary" data-book="${e.id}">Schedule and send invites</button></div>`:''}</div>`).join('')+
+    `<div style="margin-top:12px"><button class="btn sm" data-toast="Opens the new meeting form for this day"><i data-i="plus"></i>Plan something</button></div>`;
+  icons($('#dayBox')); }
+function renderNext(){ $('#nextUp').innerHTML=EV.filter(e=>e.b==='K'&&e.d>TODAY).slice(0,5).map(e=>
+  `<div class="row"><span class="tm" style="width:50px">${at(e.d).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</span><div class="grow">${e.n}<small>${[e.t,{sugg:'suggested',plan:'planned',booked:'booked'}[e.st]].filter(Boolean).join(' · ')}</small></div><i style="width:8px;height:8px;border-radius:3px;background:var(--${tone(e)});flex:none"></i></div>`).join(''); }
+function book(id){ const e=EV.find(x=>x.id===id); if(!e||e.st==='booked') return; e.st='booked';
+  const s=$(`.sug[data-sug="${id}"]`); if(s){ s.classList.add('done'); $('.acts',s).innerHTML=`<i data-i="check"></i>Booked. Meet link created, invites emailed to ${id==='review'?4:3} people.`; icons(s); }
+  const p=$(`[data-plan="${id}"]`); if(p){ p.classList.add('okd'); $('.acts',p).innerHTML='<i data-i="check"></i>Booked'; icons(p); }
+  if(id==='review') $('#nextMeet').innerHTML='Wed 9 Dec, 8:30 pm <span class="pill grn">booked</span>';
+  renderCal(); toast(`Booked: ${e.n}, Wed 9 Dec, ${e.t}`); }
+
+/* ---------- availability grid ---------- */
+const H0=7, H1=23, pct=x=>(x-H0)/(H1-H0)*100;
+let snehaIn=false;
+function renderAv(){
+  const rows=[
+    {a:'y',n:'Yashraj',s:'from Google Calendar',g:[[10,18.5,'job','Day job'],[19,19.5,'busy',''],[20,23,'free','8 to 11 pm']]},
+    {a:'r',n:'Rohan',s:'answered 9:06 pm',g:[[9.5,19,'job','Day job'],[20,21.5,'free','8 to 9:30 pm']]},
+    {a:'s',n:'Sneha',s:snehaIn?'answered just now':'not answered yet',g:[[10,19,'job','Day job'],snehaIn?[19.5,22,'free','7:30 to 10 pm']:[19.5,22.5,'guess','usually 7:30 to 10:30']]}
+  ];
+  let h='<div class="hrs"><span></span><div class="tk">'+[7,9,11,13,15,17,19,21,23].map(x=>`<span style="left:${pct(x)}%">${x>12?(x-12)+' pm':x+' am'}</span>`).join('')+'</div></div>';
+  rows.forEach(r=>{ h+=`<div class="gr"><div class="p"><span class="av lg ${r.a}">${r.n[0]}</span><div><b>${r.n}</b><small>${r.s}</small></div></div><div class="trk">`+
+    r.g.map(([s,e,k,l])=>`<div class="sg ${k}" style="left:${pct(s)}%;width:${pct(e)-pct(s)}%" title="${l}">${l}</div>`).join('')+'</div></div>'; });
+  h+=`<div class="band" style="left:calc(190px + (100% - 190px) * ${pct(20)/100});width:calc((100% - 190px) * ${(pct(21.5)-pct(20))/100})"><span>${snehaIn?'Everyone is free 8:00 to 9:30 pm':'Free together 8:00 to 9:30 pm, if Sneha confirms'}</span></div>`;
+  $('#avgrid').innerHTML=h;
+}
+
+/* ---------- WhatsApp conversations ---------- */
+function wa(n){ const body=$('#wa'+n), quick=$('#wq'+n), down=()=>{ body.scrollTop=body.scrollHeight; };
+  const api={
+    day(t){ body.insertAdjacentHTML('beforeend',`<div class="wday">${t}</div>`); down(); },
+    msg(side,html,tm){ body.insertAdjacentHTML('beforeend',`<div class="wm ${side}">${html}<span class="tmx">${tm}</span></div>`); down(); },
+    poll(q,opts,tm,{multi=false,on}){ const el=document.createElement('div'); el.className='wm i poll';
+      el.innerHTML=`<div class="q">${q}</div><div class="sel">${multi?'Select one or more':'Select one'}</div>`+opts.map((o,i)=>`<button class="opt ${multi?'sq':''}" data-o="${i}"><span class="c"></span><span>${o}</span></button>`).join('')+`<span class="tmx">${tm}</span>`;
+      el.addEventListener('click',ev=>{ const b=ev.target.closest('.opt'); if(!b) return;
+        if(multi) b.classList.toggle('on'); else $$('.opt',el).forEach(x=>x.classList.toggle('on',x===b));
+        on(+b.dataset.o,$$('.opt.on',el).map(x=>+x.dataset.o)); });
+      body.appendChild(el); down(); },
+    quick(arr){ quick.innerHTML=arr.length?'':'<span class="hint">Type a message</span>';
+      arr.forEach(([label,fn])=>{ const b=document.createElement('button'); b.className='qr'; b.textContent=label; b.onclick=()=>fn(label); quick.appendChild(b); }); }
+  };
+  api.quick([]); return api; }
+const later=(fn,ms=700)=>setTimeout(fn,ms);
+
+function phone1(){ const w=wa(1), body=$('#wa1'); let ack, tm;
+  const bands=['Before 10 am','Lunch, 1 to 2 pm','6 to 8 pm','8 to 10 pm','After 10 pm','Not free tomorrow'];
+  const setAck=html=>{ if(!ack){ ack=document.createElement('div'); ack.className='wm i'; body.appendChild(ack); } ack.innerHTML=html+'<span class="tmx">9:06 pm</span>'; body.scrollTop=body.scrollHeight; };
+  w.day('Today');
+  w.msg('i',"Hi Rohan, this is Donna, Yashraj's assistant 👋\nI'm planning tomorrow's meetings. When are you free on <b>Wed 9 Dec</b>?",'9:00 pm');
+  w.poll('Free tomorrow, Wed 9 Dec?',bands,'9:00 pm',{multi:true,on(i,sel){ clearTimeout(tm); tm=setTimeout(()=>{
+    if(!sel.length) return setAck('Nothing ticked yet.');
+    if(sel.includes(5)) return setAck("Noted: <b>not free tomorrow</b>. I'll plan without you and tell Yashraj.");
+    setAck('Noted, free tomorrow: <b>'+sel.map(x=>bands[x].toLowerCase()).join('; ')+'</b>.\nYou can also type exact times.'); },600); }});
+  const plan=()=>{ w.day('10:30 pm'); w.msg('i','<b>Tomorrow, Wed 9 Dec</b>\n• 8:00 pm Team sync · Kaveri Clinics · 20 min\n• 8:30 pm Quotation review with Dr. Meera · 30 min\n• 9:05 pm Checkout fix review · Brewline Coffee · 20 min\n\nInvites with Meet links are in your email.','10:34 pm'); w.quick([]); };
+  w.quick([['8 to 9:30 works. Office standup till 7.',t=>{ w.msg('o',t,'9:06 pm'); w.quick([]);
+    later(()=>{ w.msg('i',"Got it: free <b>8:00 to 9:30 pm</b> on Wed 9 Dec. Saved ✅\nI'll send tomorrow's plan by 10:30 pm.",'9:06 pm'); w.quick([['⏩ Skip to 10:30 pm',plan]]); }); }],
+    ['⏩ Skip to 10:30 pm',plan]]);
+}
+function phone2(){ const w=wa(2); let asked=false;
+  const what=['','the 8:00 pm sync','the 8:30 pm client call','the 9:05 pm review','any of today\'s meetings'];
+  w.day('Wed 9 Dec');
+  w.msg('i','Good morning Rohan ☀️ Today:\n\n<b>8:00 pm</b> Team sync · Kaveri Clinics · 20 min\n<b>8:30 pm</b> Quotation review with Dr. Meera · 30 min\n<b>9:05 pm</b> Checkout fix review · Brewline Coffee · 20 min\n\nPlease be free 5 minutes early. Meet links are in your invites.','8:30 am');
+  w.poll("Can you make today's meetings?",['Yes, all three','Not the 8:00 pm sync','Not the 8:30 pm client call','Not the 9:05 pm review','None today'],'8:30 am',{on(i){
+    if(i===0) return later(()=>{ w.msg('i',"Great, you're down for all three ✅\nI'll remind you at 7:45 pm.",'8:41 am'); w.quick([]); });
+    later(()=>{ if(!asked) w.msg('i',"No problem. What's the reason? One line is enough. I'll pass it to Yashraj.",'8:41 am'); asked=true;
+      const send=t=>{ w.msg('o',t,'8:42 am'); w.quick([]); asked=false;
+        later(()=>{ w.msg('i',`Thanks. I've told Yashraj:\n<i>"Rohan can't join ${what[i]}: ${t.charAt(0).toLowerCase()+t.slice(1)}"</i>\n\nHe may move it. I'll message you if anything changes.`,'8:42 am');
+          w.day('Yashraj gets this in Donna and on his phone, with the next slot everyone is free'); }); };
+      w.quick([['Office release tonight, stuck till 9',send],['Family function this evening',send]]); }); }});
+}
+function phone3(){ const w=wa(3);
+  const menu=()=>w.poll('Kaveri Clinics · Quotation stage\nWhat do you need?',['Status','Upcoming','Log an update','Team availability','Schedule a meeting','Add a member'],'6:15 pm',{on:pick});
+  const back=()=>w.quick([['boards menu',t=>{ w.msg('o',t,'6:18 pm'); later(menu,400); w.quick([]); }]]);
+  function pick(i){ w.quick([]);
+    const say=(html,after=back)=>later(()=>{ w.msg('i',html,'6:16 pm'); after(); });
+    if(i===0) say('<b>Kaveri Clinics</b> · Quotation, 5 days\n\nQuote v2 (₹2.4 L, 3 milestones) sent Fri 4 Dec. No reply yet.\n\n<b>Open</b>\n• Payment split: 40/30/30 or 50/50\n• Fixed hosting figure\n• Branch list (Sneha, Fri)\n\n<b>Next</b>\nQuotation review, Wed 9 Dec, 8:30 pm');
+    if(i===1) say('<b>Upcoming · Kaveri Clinics</b>\nWed 9 Dec · 8:00 pm Team sync\nWed 9 Dec · 8:30 pm Quotation review (client)\nFri 11 Dec · Branch list due\nMon 14 Dec · Target: agreement signed\nWed 16 Dec · 8:30 pm Kickoff');
+    if(i===2) say("Go ahead. Tell me what happened and I'll add it to the board.",()=>w.quick([['Dr. Meera called. She is fine with 40/30/30 if we start by 16 Dec.',t=>{ w.msg('o',t,'6:17 pm'); w.quick([]);
+      later(()=>{ w.msg('i','Added to <b>Kaveri Clinics · Progress</b> ✅\nI also ticked off "Decide the payment split".\nReply <b>undo</b> to take it back.','6:17 pm'); back(); }); }]]));
+    if(i===3) say('<b>Tomorrow, Wed 9 Dec</b>\nYashraj · 8:00 to 11:00 pm\nRohan · 8:00 to 9:30 pm\nSneha · not answered yet\n\nFree together: 8:00 to 9:30 pm, if Sneha confirms.');
+    if(i===4) say('What is it about, who should join, and roughly when?',()=>w.quick([['Team sync on Thursday about the agreement draft, 20 min',t=>{ w.msg('o',t,'6:17 pm'); w.quick([]);
+      later(()=>{ w.msg('i',"Thursday 10 Dec, <b>8:00 to 8:20 pm</b> is when all three of you are usually free. Shall I pencil it in?",'6:17 pm');
+        w.quick([['Yes',y=>{ w.msg('o',y,'6:18 pm'); w.quick([]); later(()=>{ w.msg('i',"Pencilled in ✅\nI'll confirm it after Wednesday night's check-in and then email the invites.\n\nA meeting with the client would go to Yashraj for approval first.",'6:18 pm'); back(); }); }],['Another time',()=>toast('Donna offers the next two slots')]]); }); }]]));
+    if(i===5) say('Send their name, WhatsApp number, email and role.',()=>w.quick([['Aditi Deshmukh, 90000 00000, aditi@example.com, member',t=>{ w.msg('o',t,'6:17 pm'); w.quick([]);
+      later(()=>{ w.msg('i',"Sent to Yashraj for approval. A new person needs his okay once.\nI'll confirm here when it's done.",'6:17 pm'); back(); }); }]]));
+  }
+  w.day('Today'); w.msg('o','@donna boards','6:15 pm');
+  let opened=false;
+  w.poll('Which client board?',['Kaveri Clinics · you are admin','Brewline Coffee'],'6:15 pm',{on(i){
+    if(i===1) return toast('Only Kaveri Clinics is filled in for this demo');
+    if(opened) return; opened=true; later(menu,500); }});
+}
+
+/* ---------- message templates ---------- */
+const TPL={
+  night:"Hi {name}, this is Donna, {owner}'s assistant 👋\nI'm planning tomorrow's meetings. When are you free on {day}?",
+  morning:"Good morning {name} ☀️ Today:\n\n{meetings}\n\nPlease be free 5 minutes early. Meet links are in your invites.",
+  reason:"No problem. What's the reason you can't join {meeting}? One line is enough. I'll pass it to {owner}.",
+  plan:"Tomorrow, {day}\n{meetings}\n\nInvites with Meet links are in your email."
+};
+const VARS={name:'Rohan',owner:'Yashraj',day:'Wed 9 Dec',meeting:'the 8:30 pm client call',meetings:'8:00 pm Team sync · Kaveri Clinics · 20 min\n8:30 pm Quotation review with Dr. Meera · 30 min'};
+let tplKey='night';
+function tplPrev(){ $('#tplPrev').textContent=$('#tplText').value.replace(/\{(\w+)\}/g,(m,k)=>VARS[k]??m); }
+function tplShow(k){ tplKey=k; $$('#tplSeg button').forEach(b=>b.classList.toggle('on',b.dataset.t===k)); $('#tplText').value=TPL[k]; tplPrev(); }
+
+/* ---------- new board dialog ---------- */
+function newBoard(){
+  $('#dlg').innerHTML=`<h2>New client board</h2><div class="muted">Start from a template. Everything can be changed later.</div>
+    <span class="lab">Template</span><div class="g2" style="gap:8px">${[['Freelance client project','Lead to Support, 7 stages'],['Retainer or support','4 stages'],['Product discovery','4 stages'],['Internal project','4 stages']].map((t,i)=>`<div class="tcard ${i?'':'on'}"><div class="tb"><b>${t[0]}</b><small style="margin:2px 0 0">${t[1]}</small></div></div>`).join('')}</div>
+    <div class="g2" style="gap:10px"><div><span class="lab">Client or project name</span><input class="field" style="width:100%" id="mName" placeholder="e.g. Sahyadri Travels"></div><div><span class="lab">One line about it</span><input class="field" style="width:100%" placeholder="What are you building for them?"></div></div>
+    <div class="g2" style="gap:10px"><div><span class="lab">Cover photo</span><div class="covers"><button class="cv-kaveri on"></button><button class="cv-brew"></button><button class="cv-fin"></button><button class="up">Upload</button></div></div>
+      <div><span class="lab">Board admin</span><select class="field" style="width:100%"><option>Me (Yashraj)</option><option>Rohan Kulkarni</option><option>Sneha Patil</option></select></div></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:20px"><button class="btn ghost" id="mX">Cancel</button><button class="btn primary" id="mOk">Create board</button></div>`;
+  $('#modal').classList.add('on'); $('#mName').focus();
+  $('#mX').onclick=closeModal;
+  $('#mOk').onclick=()=>{ const n=$('#mName').value.trim()||'New board'; closeModal(); toast(`Created "${n}". In the app it opens straight away.`); };
+}
+function closeModal(){ $('#modal').classList.remove('on'); }
+
+/* ---------- clicks ---------- */
+document.addEventListener('click',e=>{ const t=e.target; let el;
+  if(t.id==='modal') return closeModal();
+  if(el=t.closest('.tab')) return show(el.dataset.s);
+  if(el=t.closest('[data-go]')) return show(el.dataset.go,el.dataset.p);
+  if(el=t.closest('[data-tab]')) return show(el.dataset.tab);
+  if(el=t.closest('#subtabs .st')) return showPane(el.dataset.p);
+  if(el=t.closest('[data-pgo]')) return showPane(el.dataset.pgo);
+  if(el=t.closest('#newBoard,#newBoard2')) return newBoard();
+  if(el=t.closest('[data-soon]')) return toast('Only Kaveri Clinics is filled in for this demo');
+  if(el=t.closest('[data-book]')) return book(el.dataset.book);
+  if(el=t.closest('[data-approve]')) return book(el.closest('.plan').dataset.plan);
+  if(el=t.closest('[data-dismiss]')){ const s=el.closest('.sug'), a=$('.acts',s); s.style.opacity=.5; a.style.cssText='color:var(--t3);font-size:12.5px'; a.textContent='Dismissed. Donna will not suggest this again while the board is in this stage.'; return; }
+  if(el=t.closest('[data-done]')){ const s=el.closest('.sug'); s.classList.add('done'); $('.acts',s).innerHTML='<i data-i="check"></i>'+el.dataset.done; icons(s); return; }
+  if(el=t.closest('#calScope button')){ calAll=el.dataset.v==='all'; $$('#calScope button').forEach(b=>b.classList.toggle('on',b===el)); return renderCal(); }
+  if(el=t.closest('#tplSeg button')) return tplShow(el.dataset.t);
+  if(el=t.closest('.cell')){ selDay=el.dataset.day; return renderCal(); }
+  if(el=t.closest('.todo')) return el.classList.toggle('x');
+  if(el=t.closest('.tog')) return el.classList.toggle('off');
+  if(el=t.closest('.days button')) return el.classList.toggle('on');
+  if(el=t.closest('.covers button')) return $$('.covers button').forEach(b=>b.classList.toggle('on',b===el&&!b.classList.contains('up')));
+  if(el=t.closest('.tcard')) return $$('.tcard',el.parentNode).forEach(x=>x.classList.toggle('on',x===el));
+  if(el=t.closest('[data-toast]')) return toast(el.dataset.toast);
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+$('#approveAll').onclick=()=>{ ['sync','review','fix'].forEach(book); toast('3 meetings booked. Invites are on their way.'); };
+$('#simReply').onclick=e=>{ snehaIn=true; renderAv(); $('#ciText').textContent='3 of 3 answered · the plan reaches you at 10:30 pm'; $('#ciBar').style.width='100%'; e.currentTarget.remove(); toast('Sneha: free 7:30 to 10:00 pm'); };
+function addLog(){ const v=$('#logIn').value.trim(); if(!v) return;
+  $('#tl').insertAdjacentHTML('afterbegin','<div class="tli"><div class="tl-h"><b>Update</b><time>Tue 8 Dec, 9:42 pm</time><span class="src">Yashraj on web</span></div><div class="tl-b"></div></div>');
+  $('#tl .tl-b').textContent=v; $('#logIn').value=''; toast('Added. Donna will fold it into the summary.'); }
+$('#logBtn').onclick=addLog;
+$('#logIn').addEventListener('keydown',e=>{ if(e.key==='Enter') addLog(); });
+$('#addForm').onsubmit=e=>{ e.preventDefault(); const f=e.target, [n,p,m]=$$('input',f).map(i=>i.value.trim());
+  const row=document.createElement('div'); row.className='pr';
+  row.innerHTML='<span class="who nm"><span class="av lg a"></span><span><b></b><small>new</small></span></span><span class="pill" style="width:fit-content"></span><span class="mono muted"></span><span class="muted"></span><span class="pill amb">Intro pending</span>';
+  $('.av',row).textContent=n[0].toUpperCase(); $('b',row).textContent=n; $('.pill',row).textContent=$('select',f).value; $('.mono',row).textContent=p; $$('.muted',row)[1].textContent=m;
+  $('#teamTable').appendChild(row); f.reset(); toast(`${n} added. Donna will introduce herself on WhatsApp.`); };
+$('#tplText').addEventListener('input',()=>{ TPL[tplKey]=$('#tplText').value; tplPrev(); });
+
+/* ---------- start ---------- */
+icons(); $$('svg[data-cover]').forEach(cover); renderCal(); renderAv(); phone1(); phone2(); phone3(); tplShow('night');
+/* deep links: #board, #board/calendar, #team, #wa, #auto, #scope */
+{ const [s,p]=location.hash.slice(1).split('/'); if([...APP,'wa','auto','scope'].includes(s)) show(s,p); }
+</script>
+</body>
+</html>

@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .. import (approvals, audit, availability, contact_requests, contacts, expense_drafts, expense_menu, files, identity,
-               images, llm, memory, openwa, pakka, runtime_tools)
+               images, llm, memory, openwa, pakka, runtime_tools, team_loop)
 from ..agent import call_tool, find_tool
 from ..notify import Note
 from ..permissions import TurnContext
@@ -38,10 +38,12 @@ from .registry import REGISTRY
 log = logging.getLogger("donna.channels")
 HEALTH_SECONDS = 60
 APPROVAL_CMD = re.compile(r"^\s*(approve|reject)\b\s*([A-Za-z0-9]{4})?\s*[.!]?\s*$", re.I)
-# Requests (R12) answered from the owner's phone: "approve R12" books a meeting request, "decline R12" turns it down.
 # "donna off" / "donna on" (or "@donna off") from the owner's own number: the messaging switch, from the phone.
 ONOFF_CMD = re.compile(r"^\s*@?donna\s+(on|off)\s*[.!]?\s*$", re.I)
-REQUEST_CMD = re.compile(r"^\s*(approve|book|accept|decline|reject)\s+(R\d+)\s*[.!]?\s*$", re.I)
+# Requests (R12) answered from the owner's phone: "approve R12" books a meeting request, "decline R12" turns it down.
+# "approve R12" changes the request and tells the contact nothing; "approve R12 and tell her" also has Donna tell them.
+REQUEST_CMD = re.compile(r"^\s*(approve|book|accept|decline|reject)\s+(R\d+)\s*[,.!]?\s*"
+                         r"((?:and\s+)?(?:tell|inform|let)\b.*)?$", re.I | re.S)
 DELIVERY_RANK = {"queued": 0, "sent": 1, "delivered": 2, "read": 3, "failed": 1}
 
 
@@ -73,6 +75,7 @@ class ChannelManager:
         self.adapters: dict[str, BaseChannel] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._llm = asyncio.Semaphore(1)
+        self.team = None  # donna/team_loop.TeamLoop, set by the app: the team's check-ins and the boards menu
         self._tasks: set[asyncio.Task] = set()
         self._health: asyncio.Task | None = None
         self.whatsapp_setup = openwa.Setup(lambda: self.connect("whatsapp"))  # the Connect button's job
@@ -373,6 +376,11 @@ class ChannelManager:
         if not text.strip():
             return done("ignored", "Empty message.", "ignored")
 
+        # A team member answering the night check-in or "can you join?", or using the boards menu: handled in code
+        # (donna/team_loop.py), no model call. Anything else from them goes on as usual.
+        if self.team and (outcome := await self.team.inbound(conv, contact, msg, text)):
+            return done("done", f"Team: {outcome}.", "answered")
+
         # A bill Donna drafted in this chat: Save / Change / Cancel (poll vote or words) and "undo" are handled in
         # code, never by the model; while it's open, their follow-ups reach Donna without the trigger word.
         drafting = expense_drafts.open_in_chat(self.store, conv["id"])
@@ -489,8 +497,10 @@ class ChannelManager:
                 audit.record(self.store, "owner:chat", "availability.set", st["mode"])
         except availability.AvailabilityError as e:
             reply = str(e)
+        if reply is None and self.team and (m := team_loop.OWNER_CMD.match(text)):  # "approve plan", "approve M12"
+            reply = await self.team.owner_command(m.group(1), m.group(2))
         if reply is None and (m := REQUEST_CMD.match(text)):
-            reply = await self._request_command(m.group(1).lower(), m.group(2))
+            reply = await self._request_command(m.group(1).lower(), m.group(2), tell=bool(m.group(3)))
         if reply is not None:
             await self.send_text(conv, reply, author="donna")
             self._finish(event_id, "done", reply, inbound, "answered")
@@ -539,7 +549,9 @@ class ChannelManager:
             return f"Done ({row['id']}): {row['result'][:600]}"
         return f"Couldn't do it ({row['id']}): {row['result'][:600]}"
 
-    async def _request_command(self, verb: str, rid: str) -> str:
+    async def _request_command(self, verb: str, rid: str, tell: bool = False) -> str:
+        """`tell`: the owner asked Donna to tell the contact. Without it nobody is messaged, except a booked meeting,
+        whose time and Meet link always go to the person who asked for it."""
         try:
             req = contact_requests.get(self.store, rid)
         except contact_requests.RequestError:
@@ -549,11 +561,11 @@ class ChannelManager:
         if req["status"] not in contact_requests.OPEN:
             return f"{req['code']} is already {req['status'].replace('_', ' ')}."
         if verb in ("decline", "reject"):
-            r = await self.decline_request(req, actor="owner:chat")
+            r = await self.decline_request(req, actor="owner:chat", inform=tell)
             return f"Declined {r['code']}" + (f" and told {req.get('contact_name') or 'them'}." if r["contact_informed"] else ".")
         if req["type"] != "meeting":
             r = contact_requests.set_status(self.store, req["id"], "approved", None, "owner:chat")
-            informed = await self.inform_about_request(r)
+            informed = tell and await self.inform_about_request(r)
             return f"Marked {r['code']} as approved" + (f" and told {req.get('contact_name') or 'them'}." if informed else ".")
         return (await self.approve_meeting(req, actor="owner:chat"))["message"]
 
@@ -620,8 +632,8 @@ class ChannelManager:
         return await self.send_poll(conv, availability.MENU_QUESTION, [availability.option_text(o) for o in options],
                                     availability.menu_fallback(options))
 
-    async def send_poll(self, conv: dict, question: str, labels: list[str], fallback: str) -> SendResult:
-        """A single-choice WhatsApp poll (numbered text on channels without polls)."""
+    async def send_poll(self, conv: dict, question: str, labels: list[str], fallback: str, multi: bool = False) -> SendResult:
+        """A WhatsApp poll, single-choice unless `multi` (numbered text on channels without polls)."""
         settings = self.store.settings()
         channel = self.row(conv["channel_id"])
         if not settings.get("messaging_enabled", True) or not channel or not channel["enabled"] or channel["paused"]:
@@ -630,7 +642,7 @@ class ChannelManager:
         self.store.execute("INSERT INTO channel_messages (id, channel_conversation_id, direction, author, message_type, content, "
                            "status, created_at) VALUES (?,?,'out','donna','menu',?,'queued',?)", (mid, conv["id"], fallback, time.time()))
         result = await self.adapter(conv["channel_id"]).send_menu(conv["external_chat_id"], question, labels,
-                                                                  fallback, idempotency_key=mid)
+                                                                  fallback, idempotency_key=mid, multi=multi)
         self.store.execute("UPDATE channel_messages SET status=?, external_id=?, error=? WHERE id=?",
                            ("sent" if result.ok else "unconfirmed" if result.uncertain else "failed", result.external_id,
                             result.error[:500], mid))
@@ -808,9 +820,9 @@ class ChannelManager:
                            + (f"\n{link}" if link else "") + ("\nI've sent them the details." if informed
                                                               else "\nI couldn't message them; send the link yourself.")}
 
-    async def decline_request(self, req: dict, note: str = "", actor: str = "owner") -> dict:
+    async def decline_request(self, req: dict, note: str = "", actor: str = "owner", inform: bool = False) -> dict:
         r = contact_requests.set_status(self.store, req["id"], "rejected", note or None, actor)
-        r["contact_informed"] = await self.inform_about_request(r)
+        r["contact_informed"] = bool(inform) and await self.inform_about_request(r)
         return r
 
     async def cancel_booking(self, req: dict) -> tuple[bool, str]:
@@ -1001,6 +1013,12 @@ class ChannelManager:
         usable.sort(key=lambda i: i["channel_id"] != prefer)
         return usable[0] if usable else None
 
+    def conv_for_contact(self, contact_id: str) -> dict | None:
+        """The chat Donna would write to this contact in (their identity on a connected channel), or None."""
+        contact = contacts.get(self.store, contact_id)
+        ident = self._identity_for_sending(contact, self.store.settings().get("owner_channel", "")) if contact else None
+        return self.conversation_for(ident["channel_id"], contact, ident["external_id"]) if ident else None
+
     async def send_to_contact(self, contact_id: str, text: str, author: str = "donna", prefer: str = "",
                               attachments: list[str] = ()) -> dict:
         """Start or continue a conversation with a contact (owner tool, automations, owner alerts). `attachments`:
@@ -1016,7 +1034,8 @@ class ChannelManager:
             return {"ok": False, "detail": f"Error: {contact['display_name']} has no identity on a connected channel."}
         conv = self.conversation_for(ident["channel_id"], contact, ident["external_id"])
         if author == "donna" and not contact["is_owner"] and identity.needs_introduction(self.store, conv):
-            text = identity.with_introduction(text, identity.introduction(contact, self.store.settings(), self.store))
+            # Donna is writing first: say who she is in one line, not "How can I help you?".
+            text = identity.with_introduction(text, identity.opening(contact, self.store.settings(), self.store))
         if text:
             self.store.add_message(conv["conversation_id"], "assistant", text)
         sent = await self.send_reply(conv, text, list(attachments), author=author)

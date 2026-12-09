@@ -26,8 +26,12 @@ kbd{font:500 10px/1 var(--font-mono);color:var(--donna-text-muted);padding:3px 5
 .view[hidden]{display:none}
 @keyframes viewIn{from{opacity:0;transform:translateY(6px)}}
 .view.scroll{overflow:auto}
-.view.scroll::-webkit-scrollbar,.thread::-webkit-scrollbar,.convs::-webkit-scrollbar{width:6px}
-.view.scroll::-webkit-scrollbar-thumb,.thread::-webkit-scrollbar-thumb,.convs::-webkit-scrollbar-thumb{background:var(--donna-surface-hover);border-radius:9px}
+/* scrollbars: thin, dark, violet on hover, the same everywhere (pages, lists, dialogs) */
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#34344A transparent}}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:10px;background:#34344A;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#8B5CF6;background-clip:padding-box}
 #view-chat{display:flex}
 #view-chat[hidden]{display:none}
 .scrim{display:none}

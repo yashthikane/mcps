@@ -77,7 +77,7 @@ export default function Chat(p: Props) {
       {/* Animated only on the idle welcome screen; frozen (and dimmed by CSS) as soon as you type or chat. */}
       <AmbientBackground state={empty && !focused ? "idle" : "paused"} reduced={p.reducedMotion} />
       {empty ? (
-        <Welcome connections={p.connections} reduced={p.reducedMotion} onSend={(t) => p.onSend(t, [])} onCommand={p.onCommand}>{composer}</Welcome>
+        <Welcome reduced={p.reducedMotion}>{composer}</Welcome>
       ) : (
         <>
           <div className="thread" ref={threadRef} aria-live="polite"
@@ -361,30 +361,13 @@ function Approval({ t, onDecide }: { t: ToolEvent; onDecide: (id: string, ok: bo
   );
 }
 
-function Welcome({ connections, reduced, onSend, onCommand, children }: {
-  connections: Connection[]; reduced: boolean; onSend: (t: string) => void; onCommand: (c: string) => void; children: React.ReactNode;
-}) {
-  const on = (id: string) => connections.find((c) => c.id === id)?.state === "connected";
-  const sugg: { icon: string; t: string; prompt?: string; cmd?: string }[] = [];
-  if (on("gmail")) sugg.push({ icon: "mail", t: "Summarize unread emails", prompt: "Summarize my unread emails" });
-  else sugg.push({ icon: "mail", t: "Connect Gmail & Calendar", cmd: "wizard:google" });
-  if (on("calendar")) sugg.push({ icon: "cal", t: "This week's calendar", prompt: "What's on my calendar this week?" });
-  if (on("notion")) sugg.push({ icon: "notion", t: "List my Notion pages", prompt: "List my Notion pages" });
-  else sugg.push({ icon: "notion", t: "Connect Notion", cmd: "wizard:notion" });
-  sugg.push({ icon: "sun", t: "Weather in Pune", prompt: "What's the weather in Pune right now?" });
-  if (sugg.length < 4) sugg.push({ icon: "terminal", t: "Add an MCP server", cmd: "wizard:mcp" });
+function Welcome({ reduced, children }: { reduced: boolean; children: React.ReactNode }) {
+  // No suggestion chips here: connections and shortcuts live in the composer's "+" menu.
   return (
     <div className="empty">
       <div className="w-orb"><ThinkingOrb state="breathing" size={64} theme="dark" paused={reduced} aria-label="Donna is ready" /></div>
       <h2>What can I help you with?</h2>
       <p className="w-sub">Your personal assistant. Ready when you are.</p>
-      <div className="w-chips">
-        {sugg.slice(0, 4).map((x) => (
-          <button key={x.t} className="w-chip" onClick={() => (x.cmd ? onCommand(x.cmd) : onSend(x.prompt ?? x.t))}>
-            <Icon name={x.icon} size={14} />{x.t}
-          </button>
-        ))}
-      </div>
       <div className="w-composer">{children}</div>
     </div>
   );

@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Donna · Client board (bento, from the sketch)</title>
+<!-- The client board laid out as in the owner's notebook sketch: cover tile + team, four number tiles, section tabs,
+     tasks + latest updates + create task, member schedule. One file, made-up data, covers and pictures drawn by the script.
+     v3: colour-folder tabs (chosen), scheduled tasks on the board, the Tasks page filtered by client, team cards with a profile, own photos for cover and picture, a due-date picker, themed scrollbars. -->
+<style>
+@font-face{font-family:"Geist";src:url("../../web/node_modules/@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Geist";src:url("../../web/node_modules/@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff2") format("woff2");font-weight:500}
+@font-face{font-family:"Geist";src:url("../../web/node_modules/@fontsource/geist-sans/files/geist-sans-latin-600-normal.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Geist Mono";src:url("../../web/node_modules/@fontsource/geist-mono/files/geist-mono-latin-500-normal.woff2") format("woff2");font-weight:500}
+:root{color-scheme:dark;--bg:#08090D;--panel:#0B0C12;--s1:#101018;--s2:#171722;--s3:#20202D;--well:#0C0D14;--page:#191926;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --t1:#F5F5F8;--t2:#A5A5B5;--t3:#777786;--v:#A855F7;--link:#C4A5FF;--ok:#34D399;--warn:#FBBF24;--err:#F87171;--cy:#22D3EE;
+  --font:"Geist","Segoe UI",system-ui,sans-serif;--mono:"Geist Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t1);font:13.5px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+
+/* scrollbars: thin, dark, violet on hover, the same everywhere (page, lists, dialogs) */
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#34344A transparent}}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:10px;background:#34344A;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#8B5CF6;background-clip:padding-box}
+html::-webkit-scrollbar{width:12px}
+html::-webkit-scrollbar-track{background:var(--bg)}
+
+.top{max-width:1280px;margin:0 auto;padding:20px 20px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.eyebrow,.lbl{font:500 10.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--t3)}
+.eyebrow{color:var(--link)}
+.board{max-width:1280px;margin:0 auto 60px;padding:16px;border-radius:24px;background:var(--panel);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+.i{flex:none}
+.sp{flex:1}
+.mut{color:var(--t3);font-size:12px}
+.seg{display:inline-flex;padding:2px;border-radius:10px;background:var(--s2);border:1px solid var(--line)}
+.seg button{height:26px;padding:0 11px;border:0;border-radius:8px;background:none;font-size:12px;color:var(--t3)}
+.seg button:hover{color:var(--t1)}
+.seg button[aria-pressed="true"]{background:var(--s3);color:var(--t1)}
+
+/* tiles */
+.t{grid-column:span 4;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.s2{grid-column:span 2}.s3{grid-column:span 3}.s8{grid-column:span 8}.s9{grid-column:span 9}.s12{grid-column:span 12}
+.page .t{background:var(--well)}
+.th{display:flex;align-items:center;gap:8px;min-height:28px}
+.th h3{margin:0;font-size:14px;font-weight:600}
+.th .n{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--s3);color:var(--t2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 13px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.03);font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.08)}
+.btn.pri{border-color:transparent;background:linear-gradient(135deg,#9333EA,#6D28D9);box-shadow:0 6px 18px rgba(124,58,237,.35)}
+.btn.pri:hover{filter:brightness(1.1)}
+.btn.sm{height:28px;padding:0 10px;font-size:12px;border-radius:8px}
+.btn.ico{width:28px;padding:0}
+.avx{display:inline-grid;place-items:center;width:var(--z);height:var(--z);border-radius:50%;background:var(--c);color:#0B0C12;font-weight:600;font-size:calc(var(--z)*.46);flex:none}
+.pic{display:block;width:var(--z);height:var(--z);border-radius:22%;overflow:hidden;flex:none}
+.pic svg,.pic img{display:block;width:100%;height:100%;object-fit:cover}
+.cv{position:relative;overflow:hidden;background:#141420}
+.cv>svg,.cv>img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:99px;border:1px solid rgba(52,211,153,.45);background:rgba(11,12,18,.6);backdrop-filter:blur(10px);color:#6EE7B7;font:500 10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.pbar{display:block;width:84px;height:5px;border-radius:5px;background:var(--s3);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#7C3AED,var(--v))}
+
+/* row 1: cover + team */
+.hero{grid-column:span 9;min-height:300px;border-radius:20px}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,9,13,.5) 0%,rgba(8,9,13,0) 30%,rgba(8,9,13,.15) 52%,rgba(8,9,13,.9) 100%)}
+.htop{position:absolute;left:16px;right:16px;top:16px;display:flex;align-items:center;gap:8px}
+.glassp{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:99px;border:1px solid rgba(255,255,255,.14);background:rgba(11,12,18,.6);backdrop-filter:blur(10px);font-size:12.5px;color:rgba(255,255,255,.8)}
+.glassp b{color:#fff;font-weight:500}
+button.glassp:hover{background:rgba(11,12,18,.8);color:#fff}
+.hbot{position:absolute;left:16px;right:16px;bottom:16px;display:flex;align-items:flex-end;gap:14px}
+.ppbtn{position:relative;padding:0;border:0;background:none;border-radius:22%}
+.ppbtn .pic{box-shadow:0 0 0 3px rgba(11,12,18,.9),0 12px 30px rgba(0,0,0,.5)}
+.ppbtn::after{content:"Change";position:absolute;inset:0;display:grid;place-items:center;border-radius:22%;background:rgba(8,9,13,.6);font-size:11px;font-weight:600;opacity:0;transition:opacity .14s}
+.ppbtn:hover::after,.ppbtn:focus-visible::after{opacity:1}
+.hbot h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-shadow:0 2px 18px rgba(0,0,0,.55)}
+.hbot p{margin:5px 0 2px;color:rgba(255,255,255,.86);font-size:14px;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+
+/* team cards */
+.mcards{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mc{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:12px 6px 10px;border:1px solid var(--line);border-radius:16px;text-align:center;
+  background:radial-gradient(130% 85% at 50% 0%,color-mix(in srgb,var(--c) 24%,transparent),transparent 72%),var(--well);transition:transform .16s,border-color .16s,box-shadow .16s}
+.mc:hover,.mc:focus-visible{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 60%,transparent);box-shadow:0 10px 24px color-mix(in srgb,var(--c) 18%,transparent)}
+.mav{position:relative;display:inline-grid;padding:2px;border-radius:50%;margin-bottom:5px;background:conic-gradient(from 210deg,var(--c),color-mix(in srgb,var(--c) 22%,transparent) 55%,var(--c))}
+.mav .avx{box-shadow:0 0 0 2px var(--well)}
+.crown{position:absolute;right:-4px;top:-4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--v);color:#fff;box-shadow:0 0 0 2px var(--well)}
+.mc b{max-width:100%;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.role{font:500 9.5px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:color-mix(in srgb,var(--c) 72%,#fff)}
+.mm{display:inline-flex;align-items:center;gap:5px;margin-top:4px;font-size:11px;color:var(--t2);white-space:nowrap}
+.sdot{width:6px;height:6px;border-radius:50%;background:var(--t3)}
+.sdot.free{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.sdot.later{background:var(--warn)}
+.mc.wide{flex-direction:row;justify-content:flex-start;gap:10px;padding:8px 12px;text-align:left}
+.mc.wide .mav{margin:0}
+.mc.wide .cw{flex:1;min-width:0;display:flex;flex-direction:column}
+.mc.wide .mm{margin:0}
+
+/* row 2: numbers */
+.num{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.num small{font-size:13px;font-weight:400;color:var(--t3);letter-spacing:0}
+.t.stat{gap:6px}
+.segs{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:3px 0}
+.segs i{height:4px;border-radius:4px;background:var(--s3)}
+.segs i.d{background:#7C3AED}
+.segs i.n{background:var(--v);box-shadow:0 0 10px rgba(168,85,247,.8)}
+.frow{display:flex;align-items:center;gap:8px;min-height:28px;margin-top:auto;padding-top:6px;min-width:0}
+.frow>.mut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dots{display:flex;padding-left:5px}
+.dots>span{margin-left:-5px;display:inline-flex}
+.dots .avx{box-shadow:0 0 0 2px var(--s1)}
+.dots .no{opacity:.35}
+
+/* ---------- section tabs: the active tab and the page under it are one surface ---------- */
+.book{margin-top:22px}
+.tabs{display:flex;align-items:flex-end;gap:4px}
+.tab{position:relative;display:inline-flex;align-items:center;gap:8px;height:62px;padding:0 16px 20px;margin-bottom:-20px;border:0;border-radius:14px 14px 0 0;background:#101019;color:var(--t3);font-size:13.5px;white-space:nowrap;transition:color .14s,background .14s}
+.tab:hover{color:var(--t1);background:#13131D}
+.tab .cnt{font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.07);color:var(--t2)}
+.tab.on{height:68px;background:var(--page);color:var(--t1);font-weight:600}
+.tab.on .i{color:var(--ic,var(--v))}
+.tab.on::before,.tab.on::after{content:"";position:absolute;bottom:20px;width:12px;height:12px}
+.tab.on::before{left:-12px;background:radial-gradient(circle at 0 0,transparent 12px,var(--page) 12.5px)}
+.tab.on::after{right:-12px;background:radial-gradient(circle at 100% 0,transparent 12px,var(--page) 12.5px)}
+.tab:first-child::before{display:none}
+.page{position:relative;z-index:30;padding:16px;border-radius:20px;background:var(--page)}
+
+/* colour folder (the chosen design): every section has a colour, the page takes the colour of the open one */
+.k-colour{--page:color-mix(in srgb,var(--acc) 13%,#161621);--ic:var(--c)}
+.k-colour .tab{background:color-mix(in srgb,var(--c) 9%,#0E0E16)}
+.k-colour .tab .i{color:var(--c)}
+.k-colour .tab:hover{background:color-mix(in srgb,var(--c) 15%,#0E0E16)}
+.k-colour .tab.on{background:var(--page)}
+
+
+
+/* tasks */
+.tasks{grid-row:span 2}
+.who{display:flex;flex-wrap:wrap;gap:6px}
+.wchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 4px;border-radius:99px;border:1px solid var(--line);background:none;font-size:12.5px;color:var(--t2)}
+.wchip.all{padding:0 12px}
+.wchip em{font-style:normal;font-size:11px;color:var(--t3)}
+.wchip:hover{background:var(--s2)}
+.wchip[aria-pressed="true"]{border-color:rgba(168,85,247,.6);background:rgba(168,85,247,.12);color:var(--t1)}
+.tlist{flex:1 1 0;min-height:264px;overflow:auto;margin-right:-8px;padding-right:8px;scrollbar-gutter:stable;display:grid;grid-auto-rows:auto;align-content:stretch}
+.tgroup{align-self:end;padding:10px 6px 6px;font:500 10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
+.task{display:grid;grid-template-columns:20px minmax(0,1fr) 92px 84px;gap:10px;align-items:center;min-height:44px;padding:0 6px;border-top:1px solid var(--line);border-radius:8px}
+.task:hover{background:rgba(255,255,255,.03)}
+.task .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task.dim{opacity:.5}
+.cb{width:18px;height:18px;padding:0;border-radius:6px;border:1.5px solid var(--t3);background:none;display:grid;place-items:center}
+.cb:hover{border-color:var(--v)}
+.task.done .cb{background:var(--v);border-color:var(--v);color:#fff}
+.task.done .tx{color:var(--t3);text-decoration:line-through}
+.asg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}
+.due{text-align:right;font-size:11.5px;color:var(--t3);white-space:nowrap}
+.due.today{color:var(--warn)}
+
+/* scheduled tasks */
+.who{align-items:center}
+.task.sch{min-height:52px}
+.tx2{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.tx2 .mut{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk{display:grid;place-items:center;width:20px;height:20px;border-radius:6px}
+.sk.ai{background:rgba(168,85,247,.18);color:var(--link)}
+.sk.rem{background:rgba(34,211,238,.13);color:var(--cy)}
+.task.off .tx,.trow.off .tx{color:var(--t3)}
+.sw{display:inline-block;position:relative;width:30px;height:18px;padding:0;border:0;border-radius:99px;background:var(--s3);flex:none;vertical-align:middle;transition:background .15s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-pressed="true"],[aria-pressed="true"]>.sw{background:var(--v)}
+.sw[aria-pressed="true"]::after,[aria-pressed="true"]>.sw::after{transform:translateX(12px)}
+.sk.ok{background:rgba(52,211,153,.14);color:var(--ok)}
+.sk.bad{background:rgba(248,113,113,.14);color:var(--err)}
+.fill.line{flex:none;flex-direction:row;justify-content:center;gap:8px;height:44px;padding:0 14px}
+.pick4.when{grid-template-columns:1fr 1fr}
+.tsel{appearance:none;text-align:center;text-align-last:center;cursor:pointer;outline-offset:2px}
+.airow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:rgba(8,9,13,.35);text-align:left;color:var(--t2)}
+.airow[aria-pressed="true"]{border-color:rgba(168,85,247,.55);color:var(--link)}
+.airow>span{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.airow b{font-weight:500;color:var(--t1);font-size:12.5px}
+.airow small{font-size:11px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 8px;border-radius:99px;font:500 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--s3);color:var(--t2);white-space:nowrap}
+.pill.ai{background:rgba(168,85,247,.18);color:var(--link)}
+
+/* the Tasks page, filtered by client */
+.tp{display:flex;flex-direction:column;gap:14px;padding:8px}
+.tp h1{margin:10px 0 2px;font-size:26px;font-weight:600;letter-spacing:-.02em}
+.tp .say{flex-direction:row;align-items:center;gap:8px;padding:10px}
+.say .inp{flex:1}
+.say .tsel{width:200px;height:38px;border-radius:10px}
+.say .btn{height:38px}
+.tp .bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tp .bar .lbl{margin-right:6px}
+.wchip .pic{box-shadow:none}
+.trow{display:grid;grid-template-columns:20px minmax(0,1fr) 190px 110px 60px 30px;gap:14px;align-items:center;min-height:58px;padding:0 6px;border-top:1px solid var(--line)}
+.trow:first-child{border-top:0}
+.trow .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bchip{display:inline-flex;align-items:center;gap:7px;height:28px;max-width:100%;padding:0 10px 0 4px;border-radius:99px;border:1px solid var(--line);background:none;font-size:12px;color:var(--t2);justify-self:start}
+.bchip:hover{border-color:var(--v);color:var(--t1)}
+.bchip span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* updates */
+.up{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.up:first-child{border-top:0;padding-top:0}
+.up:last-child{padding-bottom:0}
+.uk{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;flex:none}
+.uk.decision{background:rgba(251,191,36,.12);color:var(--warn)}
+.uk.meeting{background:rgba(34,211,238,.12);color:var(--cy)}
+.uk.update{background:rgba(168,85,247,.14);color:var(--link)}
+.up p{margin:0}
+.up div span{font-size:11.5px;color:var(--t3)}
+
+/* create task */
+.page .create,.create{position:relative;background:linear-gradient(160deg,rgba(168,85,247,.16),rgba(84,36,168,.05)),var(--well);border-color:rgba(168,85,247,.3)}
+.inp{height:38px;width:100%;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:rgba(8,9,13,.5);outline:0}
+.inp:focus{border-color:var(--v)}
+.inp::placeholder{color:var(--t3)}
+.pick{position:relative;display:flex;flex-direction:column;gap:7px}
+.pick4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ochip{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;min-width:0;padding:0 8px;border-radius:99px;border:1px solid var(--line);background:rgba(8,9,13,.35);font-size:12px;color:var(--t2)}
+.ochip span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ochip.p{justify-content:flex-start;padding-left:4px}
+.ochip:hover{color:var(--t1);border-color:var(--line2)}
+.ochip[aria-pressed="true"]{border-color:rgba(168,85,247,.65);background:rgba(168,85,247,.2);color:var(--t1)}
+.mcal{position:absolute;right:0;bottom:calc(100% + 6px);z-index:6;width:260px;padding:12px;border-radius:16px;background:var(--s2);border:1px solid var(--line2);box-shadow:0 18px 44px rgba(0,0,0,.6)}
+.mch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.mch b{font-weight:600}
+.mch button{width:28px;height:28px;border:0;border-radius:8px;background:none;display:grid;place-items:center;color:var(--t2)}
+.mch button:hover:not(:disabled){background:var(--s3);color:var(--t1)}
+.mch button:disabled{opacity:.3}
+.mch button:first-child .i{transform:rotate(180deg)}
+.mcg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.mcg em{font-style:normal;font-size:10.5px;color:var(--t3);padding:4px 0}
+.mcg button{height:32px;border:0;border-radius:9px;background:none;font-size:12.5px}
+.mcg button:hover:not(:disabled){background:var(--s3)}
+.mcg button:disabled{color:#4A4A58}
+.mcg .today{box-shadow:inset 0 0 0 1px rgba(168,85,247,.6);color:var(--link)}
+.mcg .on{background:var(--v)!important;color:#fff;font-weight:600}
+
+/* member schedule */
+.sgrid{position:relative;padding-bottom:26px}
+.srow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;padding:6px 0}
+.sname{display:flex;align-items:center;gap:9px;white-space:nowrap;overflow:hidden}
+.track{position:relative;height:14px;border-radius:14px;background:var(--s2);border:1px solid var(--line)}
+.track i{position:absolute;top:-1px;bottom:-1px;border-radius:14px}
+.track .f{background:linear-gradient(180deg,#3DDCA5,#249C76)}
+.track .m{background:var(--cy);box-shadow:0 0 0 2px var(--well)}
+.marks{position:absolute;left:162px;right:0;top:0;bottom:0;pointer-events:none}
+.tk,.mk{position:absolute;top:0;bottom:22px;width:1px;background:rgba(255,255,255,.07)}
+.tk em,.mk em{position:absolute;bottom:-20px;left:0;transform:translateX(-50%);font-style:normal;font-size:10.5px;color:var(--t3);white-space:nowrap}
+.mk{width:2px;margin-left:-1px;background:var(--v);box-shadow:0 0 10px rgba(168,85,247,.7)}
+.mk em{color:#D8B4FE;font-weight:600;font-size:11.5px}
+.win{position:absolute;top:0;bottom:22px;background:rgba(168,85,247,.12)}
+.sfoot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.sfoot b{color:var(--ok);font-weight:600}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--t3)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+/* the other sections */
+.cal{flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:auto;grid-template-rows:auto repeat(5,minmax(66px,1fr));gap:6px}
+.cal em{font-style:normal;font-size:11px;color:var(--t3);padding:0 4px}
+.cc{padding:6px;border-radius:10px;background:rgba(255,255,255,.025);display:flex;flex-direction:column;gap:3px;min-width:0}
+.cc.off{background:none}
+.cc.past .cd{color:var(--t3)}
+.cc.today{box-shadow:inset 0 0 0 1px rgba(168,85,247,.6);background:rgba(168,85,247,.08)}
+.cd{font-size:12px;font-weight:500}
+.ev{padding:1px 6px;border-radius:6px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(168,85,247,.2);color:#E4D4FF}
+.ev.c{background:rgba(34,211,238,.16);color:#A5F3FC}
+.mrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.025)}
+.mdate{width:42px;flex:none;text-align:center;line-height:1.15}
+.mdate b{display:block;font-size:18px;font-weight:600}
+.mdate span{font:500 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
+.mrow div:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}
+.mrow div:nth-child(2) b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow div:nth-child(2) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fill{flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:14px;border-radius:14px;border:1px dashed var(--line2);background:none;color:var(--t2);text-align:left}
+.fill .lbl{display:flex;align-items:center;gap:6px;color:var(--link)}
+button.fill{align-items:center;text-align:center}
+button.fill:hover{border-color:var(--v);color:var(--t1)}
+.tl{position:relative;padding-left:24px}
+.tl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:var(--s3)}
+.te{position:relative;padding:8px 0}
+.te::before{content:"";position:absolute;left:-24px;top:12px;width:12px;height:12px;border-radius:50%;background:var(--well);border:2px solid var(--v)}
+.te.decision::before{border-color:var(--warn)}
+.te.meeting::before{border-color:var(--cy)}
+.te p{margin:0}
+.te span{font-size:11.5px;color:var(--t3)}
+.jr{display:flex;align-items:center;gap:10px;height:40px}
+.jr i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;background:var(--s2);border:2px solid var(--s3);color:var(--t3);flex:none}
+.jr.d i{background:#7C3AED;border-color:#7C3AED;color:#fff}
+.jr.n i{background:var(--v);border-color:#E9D5FF;color:#fff;box-shadow:0 0 0 5px rgba(168,85,247,.18)}
+.jr b{flex:1;font-weight:500;color:var(--t2)}
+.jr.d b,.jr.n b{color:var(--t1)}
+.pgrid6{grid-column:span 12;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.pc{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:0 14px 14px;border:1px solid var(--line);border-radius:20px;overflow:hidden;text-align:center;background:var(--well)}
+.pc .band{align-self:stretch;flex:none;height:56px;margin:0 -14px -30px;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 70%,#0B0C12),color-mix(in srgb,var(--c) 18%,#0B0C12))}
+.pc .mav{margin-bottom:4px}
+.pc b{font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc .track{align-self:stretch;height:8px;margin-top:8px}
+.pc .btn{align-self:stretch;margin-top:auto}
+.pc p{margin:6px 0 10px;font-size:11.5px;color:var(--t3)}
+.pc.add{justify-content:center;gap:8px;padding:14px;border-style:dashed;border-color:var(--line2);background:none;color:var(--t2)}
+.pc.add:hover{color:var(--t1);border-color:var(--v)}
+.nitem{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;border:1px solid transparent;background:rgba(255,255,255,.025);text-align:left}
+.nitem.on{border-color:rgba(168,85,247,.5);background:rgba(168,85,247,.1)}
+.nitem b{font-weight:600}
+.note h4{margin:8px 0 2px;font:500 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
+.note ul{margin:0;padding-left:18px;color:var(--t2)}
+.note li{padding:2px 0}
+
+/* dialogs and toast */
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(4,4,8,.66);backdrop-filter:blur(4px);padding:20px}
+.sheet{width:min(720px,100%);max-height:86vh;overflow:auto;padding:18px;border-radius:20px;background:var(--s1);border:1px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.cgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.cth{padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--s2);text-align:left}
+.cth .cv{height:64px}
+.cth span{display:block;padding:5px 9px;font-size:12px}
+.cth.on{border-color:var(--v);box-shadow:0 0 0 2px rgba(168,85,247,.4)}
+.upl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px dashed rgba(168,85,247,.55);border-radius:12px;background:rgba(168,85,247,.08);color:var(--link);font-size:12px;font-weight:500;min-height:92px}
+.upl:hover{background:rgba(168,85,247,.16)}
+.pgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin:8px 0 14px}
+.pt{padding:0;border:0;background:none;border-radius:22%;aspect-ratio:1}
+.pt .pic{width:100%;height:100%;transition:transform .14s}
+.pt:hover .pic{transform:scale(1.08)}
+.pt.on .pic{box-shadow:0 0 0 2px var(--s1),0 0 0 4px var(--v)}
+.pt.upl{min-height:0;border:1.5px dashed rgba(168,85,247,.55);background:rgba(168,85,247,.08);font-size:10.5px}
+.sheet.prof{width:min(400px,100%);padding:0;overflow:hidden auto}
+.pband{height:92px;padding:12px;display:flex;justify-content:flex-end;align-items:flex-start;background:radial-gradient(120% 140% at 15% 0%,color-mix(in srgb,var(--c) 75%,#0B0C12),color-mix(in srgb,var(--c) 14%,#0B0C12))}
+.pband .btn{background:rgba(8,9,13,.45);border-color:rgba(255,255,255,.2)}
+.pbody{display:flex;flex-direction:column;gap:10px;padding:0 20px 20px;margin-top:-38px}
+.pbody .mav{align-self:flex-start;margin:0}
+.pbody .mav .avx{box-shadow:0 0 0 3px var(--s1)}
+.pbody h3{margin:0;font-size:19px;font-weight:600;line-height:1.2}
+.pstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pstats div{padding:10px;border-radius:12px;background:var(--s2);display:flex;flex-direction:column}
+.pstats b{font-size:17px;font-weight:600}
+.pstats span{font-size:11px;color:var(--t3)}
+.ptask{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.pact{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+#toast{position:fixed;left:50%;bottom:26px;z-index:50;transform:translate(-50%,20px);padding:10px 16px;border-radius:12px;background:var(--s3);border:1px solid var(--line2);box-shadow:0 12px 30px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:1000px){
+  .hero,.s9,.s8,.s3,.s2,.t{grid-column:span 12}
+  .num-row .t{grid-column:span 6}
+  .tasks{grid-row:auto}
+  .tabs{overflow-x:auto}
+  .pgrid6{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cgrid{grid-template-columns:repeat(2,1fr)}
+  .pgrid{grid-template-columns:repeat(6,1fr)}
+  .srow{grid-template-columns:96px minmax(0,1fr)}
+  .marks{left:108px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="eyebrow">Donna // client board · bento, from your sketch</span>
+  <span class="sp"></span>
+  <span class="seg" id="views"></span>
+</div>
+<main class="board" id="board"></main>
+<div id="modal"></div>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+
+<script>
+"use strict";
+/* ================================================================ small helpers */
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const first = (n) => n.replace(/^Dr\.\s*/, "").split(" ")[0];
+const ini = (n) => first(n)[0].toUpperCase();
+let uid = 0;
+const ICON = {
+  video: '<rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 10.5l6-3v9l-6-3z"/>',
+  userplus: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.2a5 5 0 0 1 4.5 5.3"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  flag: '<path d="M5 21V4M5 5h11l-2 4 2 4H5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  spark: '<path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  shield: '<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 6a2 2 0 0 1 2-2z"/>',
+  rupee: '<path d="M7 5h10M7 9h10M7 13h3a4 4 0 0 0 0-8M7 13l8 7"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  pen: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+const ic = (n, z = 16) => `<svg class="i" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+const av = (n, c, z = 26) => `<span class="avx" style="--c:${c};--z:${z}px" title="${n}">${ini(n)}</span>`;
+
+/* ================================================================ covers: drawn here, 1600 × 500 */
+const W = 1600, H = 500;
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const lg = (id, stops, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
+const blur = (id, sd) => `<filter id="${id}" x="-40%" y="-100%" width="180%" height="300%"><feGaussianBlur stdDeviation="${sd}"/></filter>`;
+const fill = (id) => `<rect width="${W}" height="${H}" fill="url(#${id})"/>`;
+const stars = (r, n, h = H) => { let s = ""; for (let i = 0; i < n; i++) s += `<circle cx="${(r() * W) | 0}" cy="${(r() * h) | 0}" r="${(r() * 1.6 + .4).toFixed(1)}" fill="#fff" opacity="${(r() * .85 + .05).toFixed(2)}"/>`; return s; };
+function wave(base, amp, len, ph, amp2 = 0, len2 = 1) { let d = `M0 ${H}L0 ${base}`; for (let x = 0; x <= W; x += 20) d += `L${x} ${(base + Math.sin(x / len + ph) * amp + Math.sin(x / len2 + ph * 1.7) * amp2).toFixed(1)}`; return d + `L${W} ${H}Z`; }
+function ridge(r, base, amp, step) { let d = `M0 ${H}L0 ${base}`, y = 0; for (let x = 0; x <= W + step; x += step) { y = y * .55 + (r() - .5) * amp * 2; d += `L${x} ${(base + y).toFixed(1)}`; } return d + `L${W} ${H}Z`; }
+function blob(cx, cy, rx, ry, p1, p2, k = .14) { let d = ""; for (let a = 0; a <= 360; a += 5) { const t = a * Math.PI / 180, m = 1 + k * Math.sin(3 * t + p1) + k * .6 * Math.sin(5 * t + p2); d += (a ? "L" : "M") + (cx + Math.cos(t) * rx * m).toFixed(1) + " " + (cy + Math.sin(t) * ry * m).toFixed(1); } return d + "Z"; }
+
+const COVERS = [
+  ["aurora", "Aurora", (u) => `<defs>${lg(u + "a", [[0, "#0B0720"], [1, "#1B0B3F"]], 1, 1)}${blur(u + "b", 55)}</defs>${fill(u + "a")}
+    <g filter="url(#${u}b)" fill="none"><path d="M-100 380C200 180 420 420 760 250S1300 80 1750 260" stroke="#A855F7" stroke-width="110"/><path d="M-100 470C300 330 520 520 900 360S1400 240 1750 380" stroke="#22D3EE" stroke-width="70" opacity=".75"/><path d="M-50 240C260 60 560 260 860 120S1380 -20 1700 120" stroke="#EC4899" stroke-width="80" opacity=".7"/><ellipse cx="1250" cy="440" rx="320" ry="80" fill="#6366F1" opacity=".7"/></g>${stars(rng(7), 70)}`],
+  ["dusk", "Dusk ridge", (u) => { const r = rng(4); return `<defs>${lg(u + "a", [[0, "#150B3A"], [.55, "#6D2A8C"], [1, "#F59E6B"]])}${blur(u + "b", 40)}</defs>${fill(u + "a")}${stars(r, 60, 200)}
+    <circle cx="1180" cy="300" r="120" fill="#FDBA74" opacity=".55" filter="url(#${u}b)"/><circle cx="1180" cy="300" r="62" fill="#FFE1B3"/>
+    <path d="${ridge(r, 310, 60, 70)}" fill="#55278A"/><path d="${ridge(r, 360, 50, 60)}" fill="#391A66"/><path d="${ridge(r, 410, 40, 50)}" fill="#221048"/><path d="${ridge(r, 455, 28, 40)}" fill="#12092B"/>`; }],
+  ["grid", "Horizon grid", (u) => { let v = "", h = "", st = ""; for (let x = -2400; x <= 4000; x += 160) v += `M800 300L${x} 500`; for (let i = 1; i <= 9; i++) h += `M0 ${(300 + 200 * Math.pow(i / 9, 2.2)).toFixed(1)}H1600`; for (let i = 0; i < 6; i++) st += `<rect x="600" y="${228 + i * 13}" width="400" height="${(2 + i * 1.4).toFixed(1)}" fill="#1A0C36"/>`;
+    return `<defs>${lg(u + "a", [[0, "#07051A"], [1, "#2B1052"]])}${lg(u + "s", [[0, "#FDE68A"], [.55, "#F472B6"], [1, "#A855F7"]])}<clipPath id="${u}c"><rect width="1600" height="300"/></clipPath>${blur(u + "b", 34)}</defs>
+    <rect width="1600" height="500" fill="#07051A"/><rect width="1600" height="300" fill="url(#${u}a)"/>${stars(rng(3), 80, 230)}
+    <circle cx="800" cy="285" r="190" fill="#F472B6" opacity=".35" filter="url(#${u}b)"/><g clip-path="url(#${u}c)"><circle cx="800" cy="270" r="130" fill="url(#${u}s)"/>${st}</g>
+    <path d="M0 300L120 250 200 275 330 215 430 268 520 240 600 300M1000 300l90-55 70 30 120-70 110 60 90-30 120 65" fill="#0D0722" stroke="#A855F7" stroke-width="1.5"/>
+    <path d="${v}" stroke="#A855F7" stroke-width="1.2" opacity=".55"/><path d="${h}" stroke="#C084FC" stroke-width="1.2" opacity=".5"/><rect y="298" width="1600" height="3" fill="#E879F9" opacity=".85"/>`; }],
+  ["topo", "Contours", (u) => { let d = "", d2 = ""; for (let k = 1; k <= 36; k++) { const p = blob(520 + k * 7, 270 - k * 2, k * 36, k * 27, .6 + k * .04, 2.1 - k * .03, .13); if (k % 4 === 0) d2 += p; else d += p; }
+    return `<defs>${lg(u + "a", [[0, "#06201D"], [1, "#11524A"]], 1, 1)}</defs>${fill(u + "a")}<path d="${d}" fill="none" stroke="#5EEAD4" stroke-opacity=".28" stroke-width="1.4"/><path d="${d2}" fill="none" stroke="#99F6E4" stroke-opacity=".5" stroke-width="2"/><circle cx="527" cy="268" r="5" fill="#FDE68A"/>`; }],
+  ["waves", "Tide", (u) => { const c = ["#1C74A6", "#176495", "#125483", "#0E4570", "#0A365C", "#072848"]; let g = ""; c.forEach((col, i) => { g += `<path d="${wave(235 + i * 46, 22 - i * 2, 150 + i * 30, i * 1.3, 8, 60 + i * 9)}" fill="${col}"/>`; });
+    return `<defs>${lg(u + "a", [[0, "#050E2B"], [1, "#0F4A78"]])}${blur(u + "b", 30)}</defs>${fill(u + "a")}${stars(rng(9), 70, 220)}<circle cx="1290" cy="112" r="90" fill="#BAE6FD" opacity=".35" filter="url(#${u}b)"/><circle cx="1290" cy="112" r="44" fill="#E0F2FE"/>${g}`; }],
+  ["city", "Night city", (u) => { const r = rng(11); let back = "", front = "", win = "";
+    for (let x = -20; x < W;) { const w = 40 + r() * 70, h = 130 + r() * 170; back += `<rect x="${x | 0}" y="${(H - h) | 0}" width="${w | 0}" height="${(h + 2) | 0}"/>`; x += w + 2; }
+    for (let x = -10; x < W;) { const w = 50 + r() * 80, h = 60 + r() * 150, top = H - h; front += `<rect x="${x | 0}" y="${top | 0}" width="${w | 0}" height="${(h + 2) | 0}"/>`;
+      for (let wy = top + 12; wy < H - 10; wy += 16) for (let wx = x + 8; wx < x + w - 10; wx += 13) if (r() < .3) win += `<rect x="${wx | 0}" y="${wy | 0}" width="5" height="7" fill="${r() < .8 ? "#FDE68A" : "#F9A8D4"}" opacity="${(.5 + r() * .5).toFixed(2)}"/>`;
+      x += w + 3; }
+    return `<defs>${lg(u + "a", [[0, "#080B22"], [.6, "#2B1B55"], [1, "#6B2F78"]])}${blur(u + "b", 26)}</defs>${fill(u + "a")}${stars(r, 90, 260)}<circle cx="300" cy="110" r="70" fill="#FDE68A" opacity=".25" filter="url(#${u}b)"/><circle cx="300" cy="110" r="34" fill="#FEF3C7"/><g fill="#1E1A50">${back}</g><g fill="#0C0A20">${front}</g>${win}`; }],
+  ["dunes", "Dunes", (u) => { const c = ["#C96A45", "#A44A3E", "#763039", "#4A1E30", "#2A1124"]; let g = ""; c.forEach((col, i) => { g += `<path d="${wave(255 + i * 50, 38 - i * 4, 260 - i * 20, i * 2.1, 10, 90)}" fill="${col}"/>`; });
+    return `<defs>${lg(u + "a", [[0, "#2A1533"], [.55, "#A8456B"], [1, "#F6A65C"]])}${blur(u + "b", 36)}</defs>${fill(u + "a")}<circle cx="420" cy="225" r="120" fill="#FED7AA" opacity=".5" filter="url(#${u}b)"/><circle cx="420" cy="225" r="58" fill="#FFE8C2"/>${g}`; }],
+  ["paper", "Paper cut", (u) => { const c = ["#0E3445", "#12485A", "#176070", "#1F7B86", "#35999A", "#6BBBAA", "#B2DEC2"]; let g = ""; c.forEach((col, i) => { g += `<path d="${blob(800 + i * 18, 250 + i * 4, 980 - i * 135, 420 - i * 58, i * .9, i * 1.7, .1)}" fill="${col}" filter="url(#${u}s)"/>`; });
+    return `<defs><filter id="${u}s" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#021018" flood-opacity=".55"/></filter></defs><rect width="1600" height="500" fill="#0A2633"/>${g}`; }],
+  ["stars", "Constellation", (u) => { const pts = [[220, 330], [330, 250], [450, 290], [540, 180], [660, 210], [1040, 140], [1130, 220], [1260, 190], [1330, 300], [1220, 360]];
+    return `<defs><radialGradient id="${u}a" cx=".5" cy=".4" r=".8"><stop offset="0" stop-color="#131A4A"/><stop offset="1" stop-color="#04051A"/></radialGradient>${blur(u + "b", 60)}</defs>${fill(u + "a")}
+    <g filter="url(#${u}b)"><ellipse cx="520" cy="240" rx="300" ry="110" fill="#4338CA" opacity=".5"/><ellipse cx="1180" cy="260" rx="280" ry="120" fill="#7E22CE" opacity=".45"/></g>${stars(rng(21), 170)}
+    <path d="M220 330L330 250 450 290 540 180 660 210M1040 140L1130 220 1260 190 1330 300 1220 360 1130 220" fill="none" stroke="#C7D2FE" stroke-width="1.3" opacity=".55"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#fff"/><circle cx="${x}" cy="${y}" r="9" fill="#fff" opacity=".12"/>`).join("")}`; }],
+  ["blueprint", "Blueprint", (u) => `<defs><pattern id="${u}g" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#BFDBFE" stroke-opacity=".1"/></pattern><pattern id="${u}G" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#BFDBFE" stroke-opacity=".2"/></pattern>${lg(u + "a", [[0, "#143F7E"], [1, "#0A2247"]], 1, 1)}</defs>${fill(u + "a")}${fill(u + "g")}${fill(u + "G")}
+    <g fill="none" stroke="#DBEAFE" stroke-width="1.6" opacity=".8"><rect x="1180" y="90" width="170" height="320" rx="22"/><rect x="1194" y="124" width="142" height="238" rx="4"/><path d="M1245 107h40M1208 150h90M1208 172h60"/><circle cx="1265" cy="386" r="10"/>
+    <rect x="1208" y="196" width="114" height="60" rx="6"/><rect x="1208" y="270" width="52" height="40" rx="6"/><rect x="1270" y="270" width="52" height="40" rx="6"/>
+    <rect x="600" y="120" width="460" height="270" rx="10"/><path d="M600 156h460M776 290h260M776 316h200M776 342h230"/><circle cx="620" cy="138" r="5"/><circle cx="638" cy="138" r="5"/><circle cx="656" cy="138" r="5"/>
+    <rect x="624" y="180" width="130" height="186" rx="6"/><rect x="776" y="180" width="260" height="84" rx="6"/><circle cx="300" cy="250" r="120"/><circle cx="300" cy="250" r="70"/>
+    <path d="M150 250h300M300 100v300" stroke-dasharray="6 6"/><path d="M180 430h240M180 422v16M420 422v16"/></g>`],
+  ["bloom", "Bloom", (u) => { let p = "", q = ""; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; p += `<circle cx="${(1150 + Math.cos(a) * 130) | 0}" cy="${(250 + Math.sin(a) * 130) | 0}" r="150" fill="url(#${u}p)" opacity=".3"/>`; } for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; q += `<circle cx="${(360 + Math.cos(a) * 80) | 0}" cy="${(330 + Math.sin(a) * 80) | 0}" r="95" fill="url(#${u}q)" opacity=".3"/>`; }
+    return `<defs>${lg(u + "a", [[0, "#1F0A2E"], [1, "#4A0F3D"]], 1, 1)}<radialGradient id="${u}p"><stop offset="0" stop-color="#FDBA74"/><stop offset="1" stop-color="#EC4899"/></radialGradient><radialGradient id="${u}q"><stop offset="0" stop-color="#F0ABFC"/><stop offset="1" stop-color="#7C3AED"/></radialGradient></defs>${fill(u + "a")}<g style="mix-blend-mode:screen">${p}${q}</g>`; }],
+  ["forest", "Pine mist", (u) => { const r = rng(5), c = ["#3F8A77", "#2B6F60", "#1A5247", "#0E382F", "#07231E"]; let g = "";
+    c.forEach((col, i) => { const base = 255 + i * 55; let d = `M0 ${H}L0 ${base}`; for (let x = -20; x < W + 60;) { const w = 15 + r() * 13 + i * 4, h = 55 + r() * 70 + i * 14; d += `L${x | 0} ${base}L${(x + w) | 0} ${(base - h) | 0}L${(x + 2 * w) | 0} ${base}`; x += 2 * w + r() * 8; }
+      g += `<path d="${d}L${W} ${H}Z" fill="${col}"/><rect y="${base - 20}" width="${W}" height="80" fill="url(#${u}m)" opacity="${(.55 - i * .09).toFixed(2)}"/>`; });
+    return `<defs>${lg(u + "a", [[0, "#0C2F2B"], [.6, "#3F8F7B"], [1, "#A9DCC5"]])}<linearGradient id="${u}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D5F0E4" stop-opacity="0"/><stop offset=".5" stop-color="#D5F0E4" stop-opacity=".55"/><stop offset="1" stop-color="#D5F0E4" stop-opacity="0"/></linearGradient>${blur(u + "b", 30)}</defs>${fill(u + "a")}<circle cx="1120" cy="150" r="70" fill="#ECFDF5" opacity=".5" filter="url(#${u}b)"/>${g}`; }],
+];
+const COVER = Object.fromEntries(COVERS.map(([id, name, fn]) => [id, { name, fn }]));
+const cover = (id) => `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${(COVER[id] || COVER.aurora).fn("c" + (++uid))}</svg>`;
+
+/* ================================================================ profile pictures: three sets, 48 × 48 */
+const MO = [["#A855F7", "#5424A8"], ["#22D3EE", "#2563EB"], ["#F472B6", "#BE185D"], ["#FBBF24", "#EA580C"], ["#34D399", "#047857"], ["#FB7185", "#9F1239"], ["#818CF8", "#3730A3"], ["#2DD4BF", "#0F766E"], ["#F59E0B", "#B45309"], ["#94A3B8", "#334155"], ["#E879F9", "#86198F"], ["#60A5FA", "#1E3A8A"]];
+const EM = {
+  clinic: ["Clinic", "#34D399", "#0F766E", '<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z"/>'],
+  coffee: ["Café", "#FBBF24", "#B45309", '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10.5h1.2a2.4 2.4 0 0 1 0 4.8H17M8 3v2.5M12 3v2.5"/>'],
+  finance: ["Finance", "#818CF8", "#3730A3", '<path d="M4 20h16M7 20v-5M12 20v-9M17 20V6"/>'],
+  fitness: ["Fitness", "#FB7185", "#9F1239", '<path d="M3 9.5v5M6.5 6.5v11M17.5 6.5v11M21 9.5v5M6.5 12h11"/>'],
+  shop: ["Shop", "#F472B6", "#BE185D", '<path d="M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8"/>'],
+  school: ["Education", "#60A5FA", "#1D4ED8", '<path d="M3 9l9-5 9 5-9 5zM7 11.5V16c1.5 1.5 3.2 2 5 2s3.5-.5 5-2v-4.5M21 9v6"/>'],
+  building: ["Real estate", "#94A3B8", "#334155", '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>'],
+  food: ["Restaurant", "#FB923C", "#C2410C", '<path d="M7 3v18M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2.2 1.8-3.2 4.8-3.2 8.5H17"/>'],
+  travel: ["Travel", "#22D3EE", "#0E7490", '<path d="M21 3L3 10.5l7 2.5 2.5 7zM10 13l11-10"/>'],
+  code: ["Software", "#A855F7", "#5424A8", '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>'],
+  design: ["Design", "#E879F9", "#86198F", '<path d="M12 3l6.5 7.5L12 21 5.5 10.5zM12 3v8.5"/><circle cx="12" cy="13" r="1.6"/>'],
+  legal: ["Legal", "#FCD34D", "#92400E", '<path d="M12 4v16M7.5 20h9M5 7h14M5 7l-2.5 6a2.6 2.6 0 0 0 5 0zM19 7l-2.5 6a2.6 2.6 0 0 0 5 0z"/>'],
+  rocket: ["Startup", "#F87171", "#991B1B", '<path d="M12 3c3.2 2.2 5 6 5 10l-2 3H9l-2-3c0-4 1.8-7.8 5-10zM9.5 16L8 20.5M14.5 16l1.5 4.5M12 16v5"/><circle cx="12" cy="10" r="1.8"/>'],
+  leaf: ["Wellness", "#86EFAC", "#166534", '<path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14zM5 19l9-9"/>'],
+  camera: ["Media", "#C4B5FD", "#5B21B6", '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'],
+  music: ["Events", "#FDA4AF", "#BE123C", '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'],
+};
+const SH = [
+  ["#1E1B4B", "#A855F7", "#F472B6", (a, b) => `<path d="M0 0h26a26 26 0 0 1-26 26z" fill="${a}"/><path d="M48 48H22a26 26 0 0 1 26-26z" fill="${b}"/>`],
+  ["#0C4A6E", "#22D3EE", "#FDE68A", (a, b) => `<circle cx="19" cy="24" r="13" fill="${a}"/><circle cx="30" cy="24" r="13" fill="${b}" opacity=".88"/>`],
+  ["#3B0764", "#F0ABFC", "#A855F7", (a, b) => `<path d="M24 24V5a19 19 0 0 1 19 19z" fill="${a}"/><path d="M24 24h19a19 19 0 0 1-19 19z" fill="${b}"/><path d="M24 24v19A19 19 0 0 1 5 24z" fill="${a}"/><path d="M24 24H5A19 19 0 0 1 24 5z" fill="${b}"/>`],
+  ["#422006", "#FBBF24", "#FB923C", (a, b) => `<path d="M8 25a16 16 0 0 1 32 0z" fill="${a}"/><path d="M8 42a16 16 0 0 1 32 0z" fill="${b}"/>`],
+  ["#052E2B", "#34D399", "#A7F3D0", (a, b) => `<path d="M0 48L48 0v48z" fill="${a}"/><circle cx="16" cy="16" r="8" fill="${b}"/>`],
+  ["#1E1B4B", "#818CF8", "#C7D2FE", (a, b) => `<circle cx="24" cy="24" r="16" fill="none" stroke="${a}" stroke-width="5"/><circle cx="24" cy="24" r="7" fill="${b}"/>`],
+  ["#4C0519", "#FB7185", "#FECDD3", (a, b) => `<circle cx="15" cy="15" r="7" fill="${a}"/><circle cx="33" cy="15" r="7" fill="${b}"/><circle cx="15" cy="33" r="7" fill="${b}"/><circle cx="33" cy="33" r="7" fill="${a}"/>`],
+  ["#083344", "#2DD4BF", "#67E8F9", (a, b) => `<path d="M-2 18c8-8 17 8 26 0s17 8 26 0" fill="none" stroke="${a}" stroke-width="5"/><path d="M-2 32c8-8 17 8 26 0s17 8 26 0" fill="none" stroke="${b}" stroke-width="5"/>`],
+  ["#2E1065", "#C084FC", "#F5D0FE", (a, b) => `<path d="M7 38a17 17 0 0 1 34 0" fill="none" stroke="${a}" stroke-width="6"/><path d="M16 38a8 8 0 0 1 16 0" fill="none" stroke="${b}" stroke-width="6"/>`],
+  ["#172554", "#60A5FA", "#FDE68A", (a, b) => `<path d="M24 6l18 18-18 18L6 24z" fill="${a}"/><circle cx="24" cy="24" r="6" fill="${b}"/>`],
+  ["#14532D", "#86EFAC", "#FDE047", (a, b) => `<rect x="8" y="26" width="8" height="14" rx="2" fill="${a}"/><rect x="20" y="17" width="8" height="23" rx="2" fill="${b}"/><rect x="32" y="8" width="8" height="32" rx="2" fill="${a}"/>`],
+  ["#431407", "#FDBA74", "#F87171", (a, b) => `<path d="M24 24V5h19z" fill="${a}"/><path d="M24 24h19v19z" fill="${b}"/><path d="M24 24v19H5z" fill="${a}"/><path d="M24 24H5V5z" fill="${b}"/>`],
+];
+const SETS = [
+  ["mo", "Monograms", "The board's first letter on a colour", MO.map((_, i) => "mo:" + i)],
+  ["em", "Emblems", "One per kind of client", Object.keys(EM).map((k) => "em:" + k)],
+  ["sh", "Shapes", "Abstract marks", SH.map((_, i) => "sh:" + i)],
+];
+function pic(id, z, name = "K") {
+  const [k, v] = id.split(":"), u = "p" + (++uid); let s = "", label = "";
+  if (k === "mo" && MO[+v]) { const [a, b] = MO[+v]; label = "Monogram"; s = `<defs>${lg(u, [[0, a], [1, b]], 1, 1)}</defs><rect width="48" height="48" fill="url(#${u})"/><circle cx="8" cy="6" r="22" fill="#fff" opacity=".14"/><circle cx="44" cy="46" r="14" opacity=".12"/><text x="24" y="25.5" text-anchor="middle" dominant-baseline="central" font-family="Geist,Segoe UI,sans-serif" font-weight="600" font-size="25" fill="#fff">${ini(name)}</text>`; }
+  else if (k === "em" && EM[v]) { const [n, a, b, g] = EM[v]; label = n; s = `<defs>${lg(u, [[0, a], [1, b]], 1, 1)}</defs><rect width="48" height="48" fill="url(#${u})"/><circle cx="10" cy="4" r="24" fill="#fff" opacity=".13"/><g transform="translate(10.8 10.8) scale(1.1)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${g}</g>`; }
+  else { const [bgc, a, b, f] = SH[+v] || SH[0]; label = "Shape"; s = `<rect width="48" height="48" fill="${bgc}"/>${f(a, b)}`; }
+  return `<span class="pic" style="--z:${z}px" title="${label}"><svg viewBox="0 0 48 48" aria-hidden="true">${s}</svg></span>`;
+}
+
+Object.assign(ICON, {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 2.5L16 12l4.5 4"/>',
+  upload: '<path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  note: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M4.5 8l7.5 5 7.5-5"/>',
+});
+
+/* ================================================================ data (made up) */
+const STAGES = ["Lead", "Discussion", "Quotation", "Agreement", "Build", "Delivery", "Support"];
+const PEOPLE = [
+  { id: "y", n: "Yashraj", r: "Admin", long: "Admin · owner", admin: true, c: "#A855F7" }, { id: "r", n: "Rohan Kulkarni", r: "Member", long: "Member · backend", c: "#22D3EE" },
+  { id: "s", n: "Sneha Patil", r: "Contact", long: "Member · contact", c: "#FB923C" }, { id: "a", n: "Aditya Rane", r: "Member", long: "Member · design", c: "#F472B6" },
+];
+const P = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
+const CLIENT = { id: "c", n: "Dr. Meera Joshi", r: "Client", long: "Client · clinic owner", c: "#FBBF24" };
+const DUES = ["Today", "Tomorrow", "This week"];
+const TODAY = new Date(2026, 11, 9).getTime(), NOW = 14.5;       // the demo's "now": Wed 9 Dec 2026, 2:30 pm
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// Free hours per person (24 h clock), today and tomorrow, and the meetings already booked.
+const SCHED = [
+  { y: [[10, 13], [19, 22]], r: [[18, 20]], s: [[19, 21]], a: [[9, 12], [19, 23]] },
+  { y: [[9, 11], [20, 22]], r: [[20, 21.5]], s: [[18, 21]], a: [[20, 23]] },
+];
+const MEET = [[{ at: 21, mins: 20, title: "Team sync", who: ["y", "r", "a"] }], []];
+const DAYS = ["Today · Wed 9 Dec", "Tomorrow · Thu 10 Dec"];
+const SEC = [["overview", "Overview", "grid", "#A855F7"], ["calendar", "Calendar", "cal", "#22D3EE"], ["progress", "Progress", "flag", "#FBBF24"], ["people", "People", "users", "#F472B6"], ["notes", "Notes", "note", "#34D399"]];
+const EVENTS = { 9: [["9 pm", "Team sync", "m"]], 11: [["6 pm", "Client review", "c"]], 15: [["11 am", "Agreement call", "c"]], 18: [["8:30 pm", "Build kick-off", "m"]] };
+const UPCOMING = [[9, "Wed", "Team sync", "9:00 pm · 20 min · Meet", "yra"], [11, "Fri", "Client review", "6:00 pm · 30 min · with the client", "ys"], [15, "Tue", "Agreement call", "11:00 am · 30 min · with the client", "yr"], [18, "Fri", "Build kick-off", "8:30 pm · 45 min · Meet", "yrsa"]];
+const OLDER = [
+  { k: "update", who: "Aditya Rane", at: "Mon, 4:05 pm", t: "First screens are ready for review." },
+  { k: "decision", who: "Yashraj", at: "Sun, 11:30 am", t: "Moved the board to Quotation." },
+  { k: "meeting", who: "Donna", at: "Fri, 7:00 pm", t: "Discovery call with Dr. Joshi, 40 min. Two clinics, 14 doctors." },
+];
+const STAGE_DATES = ["28 Nov", "2 Dec", "6 Dec"];
+const BOARD = "kaveri";      // the board this demo shows
+const BOARDS = [{ id: "kaveri", name: "Kaveri Clinics", pic: "em:clinic" }, { id: "brew", name: "Brewline Coffee", pic: "em:coffee" }, { id: "fin", name: "Finloop", pic: "sh:5" }];
+const TIMES = ["7:00 am", "8:00 am", "9:00 am", "10:00 am", "11:00 am", "12:00 pm", "1:00 pm", "3:00 pm", "5:00 pm", "6:00 pm", "7:00 pm", "8:30 pm", "9:00 pm"];
+const REPS = ["Once", "Daily", "Weekly", "Monthly"];
+// What the scheduled tasks of this board did lately.
+const RUNS = [
+  { t: "Weekly status reminder", note: "Sent to Sneha on WhatsApp", who: "s", at: "Fri 4 Dec", ok: true },
+  { t: "Summary of the board's week", note: "AI task · sent to you, 6 lines", who: "y", at: "Sat 5 Dec", ok: true },
+  { t: "Reminder to share the quotation", note: "Sent to Sneha on WhatsApp", who: "s", at: "Sun 6 Dec", ok: true },
+  { t: "Reminder about the design review", note: "Not sent: Donna was switched off", who: "a", at: "Mon 7 Dec", ok: false },
+];
+
+const S = {
+  name: "Kaveri Clinics", tag: "Appointment booking app and clinic dashboard", value: "₹2.4 L", stage: 2, days: 3,
+  cover: "aurora", pic: "em:clinic", coverImg: "", picImg: "", tab: "overview", style: "colour", who: "all", day: 0, pop: null,
+  view: "board", kind: "todo", mode: "task", client: "all", tkind: "all", calFor: "task",
+  sd: { t: "", who: "s", date: TODAY + 864e5, time: "10:00 am", rep: "Once", ai: false },
+  // Scheduled tasks: Donna runs these on time. `board` ties one to a client; `who` is the person it is sent to.
+  sched: [
+    { id: 101, board: "kaveri", t: "Remind Sneha to send the weekly status to the client", who: "s", ai: false, rep: "Weekly", next: "Fri 11 Dec, 10:00 am", on: true },
+    { id: 102, board: "kaveri", t: "Summarise this board's week and send it to me", who: "y", ai: true, rep: "Weekly", next: "Sat 12 Dec, 9:00 am", on: true },
+    { id: 103, board: "kaveri", t: "Remind Rohan about the staging server", who: "r", ai: false, rep: "Once", next: "Mon 14 Dec, 11:00 am", on: true },
+    { id: 104, board: "brew", t: "Check unpaid invoices and tell me what is pending", who: "y", ai: true, rep: "Monthly", next: "Fri 1 Jan, 10:00 am", on: true },
+    { id: 105, board: "brew", t: "Remind Aditya to post the menu photos", who: "a", ai: false, rep: "Once", next: "Thu 10 Dec, 5:00 pm", on: false },
+    { id: 106, board: "fin", t: "Remind Rohan to follow up on the estimate", who: "r", ai: false, rep: "Daily", next: "Tomorrow, 10:30 am", on: true },
+    { id: 107, board: null, t: "Morning brief: calendar, unread email, news", who: "y", ai: true, rep: "Daily", next: "Tomorrow, 8:00 am", on: true },
+    { id: 108, board: null, t: "Remind me to pay the electricity bill", who: "y", ai: false, rep: "Monthly", next: "Tue 5 Jan, 9:00 am", on: true },
+  ],
+  calOpen: false, cal: { y: 2026, m: 11 }, draft: { t: "", who: "y", due: "Tomorrow", date: null },
+  tasks: [
+    { id: 1, t: "Review the quotation numbers", who: "y", due: "Today" },
+    { id: 2, t: "Send the agreement draft", who: "s", due: "Thu 10 Dec" },
+    { id: 3, t: "Confirm clinic timings with Dr. Joshi", who: "r", due: "Fri 11 Dec" },
+    { id: 4, t: "Doctor list screen", who: "a", due: "Tomorrow" },
+    { id: 5, t: "Collect logo files", who: "s", due: "Mon 14 Dec" },
+    { id: 6, t: "Set up the staging server", who: "r", due: "Tue 15 Dec" },
+    { id: 7, t: "Plan the payment phase", who: "y", due: "This week" },
+    { id: 8, t: "Share the dashboard mock", who: "a", due: "Done", done: true },
+    { id: 9, t: "Send the first quotation", who: "s", due: "Done", done: true },
+  ],
+  updates: [
+    { k: "decision", who: "Rohan Kulkarni", at: "Today, 6:40 pm", t: "Client approved the booking flow. Payments move to phase 2." },
+    { k: "update", who: "Sneha Patil", at: "Today, 1:15 pm", t: "Sent the revised quotation with the dashboard add-on." },
+    { k: "meeting", who: "Donna", at: "Yesterday, 9:20 pm", t: "Team sync, 20 min. Next step is the agreement draft." },
+  ],
+};
+let nextId = 10, fileFor = "cover";
+
+/* ================================================================ helpers */
+const fmt = (h) => { const H = Math.floor(h), m = Math.round((h % 1) * 60); return `${((H + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${H < 12 ? "am" : "pm"}`; };
+const hour = (h) => fmt(h).replace(":00", "");
+const short = (h) => fmt(h).replace(/ (am|pm)$/, "");
+const pos = (h) => (h - 9) / 14 * 100;          // the bar runs 9 am to 11 pm
+const open = () => S.tasks.filter((t) => !t.done);
+const coverHtml = (id) => id === "custom" && S.coverImg ? `<img src="${S.coverImg}" alt="">` : cover(id === "custom" ? "aurora" : id);
+const picHtml = (id, z) => id === "custom" && S.picImg ? `<span class="pic" style="--z:${z}px"><img src="${S.picImg}" alt=""></span>` : pic(id === "custom" ? "mo:0" : id, z, S.name);
+const face = (p, z) => `<span class="mav">${av(p.n, p.c, z)}${p.admin ? `<i class="crown" title="Admin">${ic("shield", 10)}</i>` : ""}</span>`;
+const bars = (id, day = 0) => SCHED[day][id].map(([a, b]) => `<i class="f" style="left:${pos(a)}%;width:${pos(b) - pos(a)}%" title="Free ${fmt(a)} – ${fmt(b)}"></i>`).join("");
+/** Where a person stands right now: free, free later today, or not free again today. */
+function status(id) { const iv = SCHED[0][id].find(([, b]) => b > NOW); return !iv ? ["busy", "Busy today"] : iv[0] <= NOW ? ["free", "Free now"] : ["later", `Free ${hour(iv[0])}`]; }
+/** The first stretch of the day when everyone on the board is free. */
+function common(day) {
+  const d = SCHED[day]; let start = null;
+  for (let h = 9; h <= 23; h += .25) {
+    const ok = h < 23 && PEOPLE.every((p) => d[p.id].some(([a, b]) => h >= a && h + .25 <= b));
+    if (ok && start === null) start = h;
+    if (!ok && start !== null) return [start, h];
+  }
+  return null;
+}
+function dueLabel(t) { const n = Math.round((t - TODAY) / 864e5), d = new Date(t); return n === 0 ? "Today" : n === 1 ? "Tomorrow" : `${DOW[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`; }
+function toast(text) { const t = $("#toast"); t.textContent = text; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2400); }
+
+/* ================================================================ top of the board */
+const hero = () => `<section class="cv hero">${coverHtml(S.cover)}<div class="shade"></div>
+  <div class="htop"><span class="glassp">Boards ${ic("chev", 12)} <b>${S.name}</b></span><span class="sp"></span>
+    <span class="chip"><i></i>${STAGES[S.stage]}</span><button class="glassp" data-pop="cover">${ic("image", 14)}Change cover</button></div>
+  <div class="hbot"><button class="ppbtn" data-pop="pic" aria-label="Change the profile picture">${picHtml(S.pic, 74)}</button><div><h1>${S.name}</h1><p>${S.tag}</p></div></div></section>`;
+
+const teamTile = () => `<section class="t s3"><div class="th"><span class="lbl">Team · ${PEOPLE.length}</span><span class="sp"></span>
+    <button class="btn sm ico" data-toast="Add a member: pick someone from your team" title="Add a member" aria-label="Add a member">${ic("plus", 14)}</button></div>
+  <div class="mcards">${PEOPLE.map((p) => { const [st, txt] = status(p.id); return `<button class="mc" data-person="${p.id}" style="--c:${p.c}" aria-label="${p.n}, ${p.long}">${face(p, 40)}<b>${first(p.n)}</b><span class="role">${p.r}</span><span class="mm"><i class="sdot ${st}"></i>${txt}</span></button>`; }).join("")}</div>
+  <button class="mc wide" data-person="c" style="--c:${CLIENT.c}" aria-label="${CLIENT.n}, client">${face(CLIENT, 32)}<span class="cw"><b>${CLIENT.n}</b><span class="mm">Clinic owner</span></span><span class="role">Client</span></button></section>`;
+
+function numbers() {
+  const todo = open(), today = todo.filter((t) => t.due === "Today").length, m = MEET[0][0], last = S.stage === 6;
+  const busy = PEOPLE.filter((p) => todo.some((t) => t.who === p.id));
+  return `<section class="t stat"><span class="lbl">Stage</span><span class="num">${STAGES[S.stage]} <small>${S.stage + 1} of 7</small></span>
+      <div class="segs">${STAGES.map((_, i) => `<i class="${i < S.stage ? "d" : i === S.stage ? "n" : ""}"></i>`).join("")}</div>
+      <div class="frow"><span class="mut">${S.days} ${S.days === 1 ? "day" : "days"} in this stage</span><span class="sp"></span>${last ? "" : `<button class="btn sm" data-stage>Move to ${STAGES[S.stage + 1]} ${ic("arrow", 13)}</button>`}</div></section>
+    <section class="t stat s3"><span class="lbl">Next meeting</span><span class="num">${fmt(m.at)}</span><span class="mut">${m.title} · today · ${m.mins} min</span>
+      <div class="frow"><div class="dots">${PEOPLE.map((p) => `<span class="${m.who.includes(p.id) ? "" : "no"}" title="${p.n}: ${m.who.includes(p.id) ? "joining" : "can't join"}">${av(p.n, p.c, 22)}</span>`).join("")}</div><span class="sp"></span><button class="btn sm" data-toast="Opens the Google Meet link">${ic("video", 14)}Join</button></div></section>
+    <section class="t stat s2"><span class="lbl">Open items</span><span class="num">${todo.length}</span><span class="mut">${today ? `${today} due today` : "nothing due today"}</span>
+      <div class="frow"><div class="dots">${busy.map((p) => `<span title="${p.n}">${av(p.n, p.c, 22)}</span>`).join("")}</div></div></section>
+    <section class="t stat s3"><span class="lbl">Proposed value</span><span class="num">${S.value}</span><span class="mut">quoted on 6 Dec</span>
+      <div class="frow">${av(CLIENT.n, CLIENT.c, 22)}<span class="mut">${CLIENT.n}</span></div></section>`;
+}
+
+/* ================================================================ overview */
+function tasksTile() {
+  const scheds = S.sched.filter((x) => x.board === BOARD), done = S.tasks.length - open().length;
+  const showT = S.kind !== "sched", showS = S.kind !== "todo";
+  const count = (id) => (showT ? open().filter((t) => t.who === id).length : 0) + (showS ? scheds.filter((x) => x.who === id).length : 0);
+  // Picking a person puts theirs on top and dims the rest, so the list never goes half empty.
+  const mineFirst = (list) => S.who === "all" ? list : [...list.filter((x) => x.who === S.who), ...list.filter((x) => x.who !== S.who)];
+  const dim = (x) => S.who !== "all" && x.who !== S.who ? " dim" : "";
+  const who = (id) => `<span class="asg">${av(P[id].n, P[id].c, 20)}${first(P[id].n)}</span>`;
+  const todoRow = (t) => `<div class="task${t.done ? " done" : ""}${dim(t)}"><button class="cb" data-toggle="${t.id}" aria-label="${t.done ? "Reopen" : "Finish"}: ${t.t}">${t.done ? ic("check", 12) : ""}</button>
+    <span class="tx">${t.t}</span>${who(t.who)}<span class="due${t.due === "Today" && !t.done ? " today" : ""}">${t.done ? "Done" : t.due}</span></div>`;
+  const schedRow = (x) => `<div class="task sch${x.on ? "" : " off"}${dim(x)}"><span class="sk ${x.ai ? "ai" : "rem"}" title="${x.ai ? "AI task" : "Reminder, no AI"}">${ic(x.ai ? "spark" : "clock", 13)}</span>
+    <span class="tx2"><span class="tx">${x.t}</span><span class="mut">${x.rep} · ${x.on ? `next ${x.next}` : "paused"} · ${x.ai ? "AI task" : "reminder, no AI"}</span></span>${who(x.who)}
+    <span class="due"><button class="sw" data-sw="${x.id}" aria-pressed="${x.on}" aria-label="${x.on ? "Pause" : "Resume"}: ${x.t}"></button></span></div>`;
+  const todos = mineFirst([...S.tasks].sort((a, b) => Number(!!a.done) - Number(!!b.done))).map(todoRow).join("");
+  const sched = mineFirst(scheds).map(schedRow).join("");
+  return `<section class="t s8 tasks"><div class="th"><h3>Tasks</h3><span class="n">${open().length} open</span><span class="n">${scheds.length} scheduled</span><span class="sp"></span><span class="mut">${done} of ${S.tasks.length} done</span><span class="pbar"><i style="width:${done / S.tasks.length * 100}%"></i></span></div>
+    <div class="who"><button class="wchip all" data-who="all" aria-pressed="${S.who === "all"}">Everyone</button>
+      ${PEOPLE.map((p) => `<button class="wchip" data-who="${p.id}" aria-pressed="${S.who === p.id}">${av(p.n, p.c, 20)}${first(p.n)} <em>${count(p.id)}</em></button>`).join("")}
+      <span class="sp"></span><span class="seg">${[["todo", "To-dos"], ["sched", "Scheduled"], ["all", "All"]].map(([id, l]) => `<button data-kind="${id}" aria-pressed="${S.kind === id}">${l}</button>`).join("")}</span></div>
+    <div class="tlist">${showT && showS ? `<div class="tgroup">To-dos · ${open().length} open</div>` : ""}${showT ? todos : ""}
+      ${showT && showS ? `<div class="tgroup">Scheduled · ${scheds.length}</div>` : ""}${showS ? sched : ""}
+      ${showT ? "" : `<div class="tgroup">Recent runs · ${RUNS.length}</div>${RUNS.map((r) => `<div class="task sch${dim(r)}"><span class="sk ${r.ok ? "ok" : "bad"}">${ic(r.ok ? "check" : "x", 12)}</span>
+        <span class="tx2"><span class="tx">${r.t}</span><span class="mut">${r.note}</span></span>${who(r.who)}<span class="due">${r.at}</span></div>`).join("")}`}</div>
+    ${showT ? "" : `<button class="fill line" data-focus>${ic("plus", 15)}<span>Schedule another one for this board</span></button>`}</section>`;
+}
+
+const upRow = (u) => `<div class="up"><span class="uk ${u.k}">${ic(u.k === "decision" ? "flag" : u.k === "meeting" ? "video" : "pen", 13)}</span><div><p>${u.t}</p><span>${u.who} · ${u.at}</span></div></div>`;
+const updatesTile = () => `<section class="t"><div class="th"><h3>Latest updates</h3><span class="sp"></span><button class="btn sm" data-tab="progress">All</button></div><div>${S.updates.slice(0, 3).map(upRow).join("")}</div></section>`;
+
+function miniCal() {
+  const { y, m } = S.cal, lead = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate(), picked = S.calFor === "sched" ? S.sd.date : S.draft.date; let c = "";
+  for (let i = 0; i < lead; i++) c += "<span></span>";
+  for (let d = 1; d <= n; d++) { const t = new Date(y, m, d).getTime(); c += `<button data-date="${t}" class="${t === TODAY ? "today" : ""}${picked === t ? " on" : ""}"${t < TODAY ? " disabled" : ""}>${d}</button>`; }
+  return `<div class="mcal" role="dialog" aria-label="Pick a date"><div class="mch"><button data-cal="-1"${y === 2026 && m === 11 ? " disabled" : ""} aria-label="Previous month">${ic("chev", 14)}</button><b>${MONTHS[m]} ${y}</b><button data-cal="1" aria-label="Next month">${ic("chev", 14)}</button></div>
+    <div class="mcg">${["M", "T", "W", "T", "F", "S", "S"].map((x) => `<em>${x}</em>`).join("")}${c}</div></div>`;
+}
+const createTile = () => {
+  const sched = S.mode === "sched", custom = !DUES.includes(S.draft.due);
+  const people = (cur, attr) => PEOPLE.map((p) => `<button class="ochip p" data-${attr}="${p.id}" aria-pressed="${cur === p.id}">${av(p.n, p.c, 20)}<span>${first(p.n)}</span></button>`).join("");
+  return `<section class="t create"><div class="th"><h3>${sched ? "Schedule a task" : "Create task"}</h3><span class="sp"></span>
+      <span class="seg">${[["task", "Task"], ["sched", "Scheduled"]].map(([id, l]) => `<button data-mode="${id}" aria-pressed="${S.mode === id}">${l}</button>`).join("")}</span></div>
+    <input class="inp" id="tinput" placeholder="${sched ? "What should Donna remind or do?" : "What needs doing?"}" aria-label="Task" autocomplete="off">
+    ${sched ? `<div class="pick"><span class="lbl">Send to</span><div class="pick4">${people(S.sd.who, "sfor")}</div></div>
+      <div class="pick"><span class="lbl">When</span><div class="pick4 when"><button class="ochip" data-calopen="sched" aria-expanded="${S.calOpen}">${ic("cal", 13)}<span>${dueLabel(S.sd.date)}</span></button>
+        <select class="ochip tsel" id="ttime" aria-label="Time">${TIMES.map((t) => `<option${t === S.sd.time ? " selected" : ""}>${t}</option>`).join("")}</select></div>${S.calOpen ? miniCal() : ""}</div>
+      <div class="pick"><span class="lbl">Repeat</span><div class="pick4">${REPS.map((r) => `<button class="ochip" data-rep="${r}" aria-pressed="${S.sd.rep === r}"><span>${r}</span></button>`).join("")}</div></div>
+      <button class="airow" data-ai aria-pressed="${S.sd.ai}">${ic(S.sd.ai ? "spark" : "clock", 16)}<span><b>${S.sd.ai ? "AI task" : "Reminder · no AI"}</b><small>${S.sd.ai ? "Donna works it out, then sends the result" : "Donna sends these words at that time"}</small></span><i class="sw"></i></button>
+      <button class="btn pri" data-add>${ic("clock")}Schedule it</button>`
+    : `<div class="pick"><span class="lbl">Assign to</span><div class="pick4">${people(S.draft.who, "assign")}</div></div>
+      <div class="pick"><span class="lbl">Due</span><div class="pick4">${DUES.map((d) => `<button class="ochip" data-due="${d}" aria-pressed="${S.draft.due === d}"><span>${d}</span></button>`).join("")}
+        <button class="ochip" data-calopen="task" aria-pressed="${custom}" aria-expanded="${S.calOpen}">${ic("cal", 13)}<span>${custom ? S.draft.due.replace(/^\w+ /, "") : "Date"}</span></button></div>${S.calOpen ? miniCal() : ""}</div>
+      <button class="btn pri" data-add>${ic("plus")}Add task</button>`}</section>`;
+};
+
+/** The Tasks app: every scheduled task, with a filter by client. */
+function tasksPage() {
+  const inClient = (x, id) => id === "all" || (id === "none" ? !x.board : x.board === id);
+  const list = S.sched.filter((x) => inClient(x, S.client) && (S.tkind === "all" || (S.tkind === "ai") === x.ai));
+  const chip = (id, label, inner = "") => `<button class="wchip${inner ? "" : " all"}" data-client="${id}" aria-pressed="${S.client === id}">${inner}${label} <em>${S.sched.filter((x) => inClient(x, id)).length}</em></button>`;
+  return `<div class="tp"><div><span class="eyebrow">Scheduler // tasks</span><h1>Tasks</h1><span class="mut">Reminders and AI tasks Donna runs on time. A task can belong to a client, and the list filters by client.</span></div>
+    <div class="t say"><input class="inp" placeholder="Say it in your own words: remind Sneha every Monday at 10 to send the status" aria-label="New task">
+      <select class="ochip tsel" aria-label="Client"><option>No client</option>${BOARDS.map((b) => `<option>${b.name}</option>`).join("")}</select>
+      <button class="btn pri" data-toast="Donna sets it up in chat and ties it to that client">${ic("clock")}Schedule</button></div>
+    <div class="bar"><span class="lbl">Client</span>${chip("all", "All clients")}${BOARDS.map((b) => chip(b.id, b.name, pic(b.pic, 20, b.name))).join("")}${chip("none", "No client")}
+      <span class="sp"></span><span class="seg">${[["all", "All"], ["ai", "AI tasks"], ["rem", "Reminders · no AI"]].map(([id, l]) => `<button data-tkind="${id}" aria-pressed="${S.tkind === id}">${l}</button>`).join("")}</span></div>
+    <section class="t"><div>${list.length ? list.map((x) => { const b = BOARDS.find((y) => y.id === x.board); return `<div class="trow${x.on ? "" : " off"}"><span class="sk ${x.ai ? "ai" : "rem"}">${ic(x.ai ? "spark" : "clock", 13)}</span>
+        <span class="tx2"><span class="tx">${x.t}</span><span class="mut">${x.rep} · ${x.on ? `next ${x.next}` : "paused"}</span></span>
+        ${b ? `<button class="bchip" data-open="${b.id}" title="Open the board">${pic(b.pic, 20, b.name)}<span>${b.name}</span></button>` : `<span class="mut">No client</span>`}
+        <span class="asg">${av(P[x.who].n, P[x.who].c, 20)}${first(P[x.who].n)}</span><span class="pill${x.ai ? " ai" : ""}">${x.ai ? "AI" : "No AI"}</span>
+        <button class="sw" data-sw="${x.id}" aria-pressed="${x.on}" aria-label="${x.on ? "Pause" : "Resume"}: ${x.t}"></button></div>`; }).join("")
+      : `<div class="trow"><span></span><span class="mut">No tasks here yet.</span></div>`}</div></section></div>`;
+}
+
+function scheduleTile() {
+  const c = common(S.day);
+  const rows = PEOPLE.map((p) => `<div class="srow"><span class="sname">${av(p.n, p.c, 24)}${first(p.n)}</span><div class="track">${bars(p.id, S.day)}
+      ${MEET[S.day].filter((m) => m.who.includes(p.id)).map((m) => `<i class="m" style="left:${pos(m.at)}%;width:${pos(m.at + m.mins / 60) - pos(m.at)}%" title="${m.title} ${fmt(m.at)}"></i>`).join("")}</div></div>`).join("");
+  const ticks = [9, 12, 15, 18, 21].filter((h) => !c || Math.abs(h - c[0]) >= 1 && Math.abs(h - c[1]) >= 1).map((h) => `<span class="tk" style="left:${pos(h)}%"><em>${hour(h)}</em></span>`).join("");
+  const win = c ? `<span class="win" style="left:${pos(c[0])}%;width:${pos(c[1]) - pos(c[0])}%"></span><span class="mk" style="left:${pos(c[0])}%"><em>${short(c[0])}</em></span><span class="mk" style="left:${pos(c[1])}%"><em>${short(c[1])}</em></span>` : "";
+  return `<section class="t s12"><div class="th"><h3>Member schedule</h3><span class="mut">${DAYS[S.day]}</span><span class="sp"></span>
+      <span class="legend"><span><i style="background:#2FBF8F"></i>Free</span><span><i style="background:var(--cy)"></i>In a meeting</span><span><i style="background:var(--v)"></i>Everyone free</span></span>
+      <span class="seg">${["Today", "Tomorrow"].map((l, i) => `<button data-day="${i}" aria-pressed="${S.day === i}">${l}</button>`).join("")}</span></div>
+    <div class="sgrid">${rows}<div class="marks">${ticks}${win}</div></div>
+    <div class="sfoot">${c ? `<span>Everyone is free <b>${short(c[0])} – ${fmt(c[1])}</b></span><span class="sp"></span><button class="btn pri" data-toast="Donna books ${fmt(c[0])} with a Meet link and messages everyone">${ic("video")}Schedule a Meet at ${fmt(c[0])}</button>`
+      : `<span>No time when everyone is free.</span><span class="sp"></span><button class="btn" data-toast="Donna asks everyone again on WhatsApp">Ask everyone again</button>`}</div></section>`;
+}
+
+/* ================================================================ the other sections */
+const BODY = {
+  overview: () => `${tasksTile()}${updatesTile()}${createTile()}${scheduleTile()}`,
+  // December 2026 starts on a Tuesday, so with Monday first the day number is the cell index.
+  calendar: () => { let cells = ""; for (let d = 0; d < 35; d++) cells += d < 1 || d > 31 ? `<div class="cc off"></div>` : `<div class="cc${d === 9 ? " today" : d < 9 ? " past" : ""}"><span class="cd">${d}</span>${(EVENTS[d] || []).map((e) => `<span class="ev ${e[2]}" title="${e[1]}">${e[0]} ${e[1]}</span>`).join("")}</div>`;
+    return `<section class="t s8"><div class="th"><h3>December 2026</h3><span class="sp"></span><span class="legend"><span><i style="background:rgba(168,85,247,.6)"></i>Team</span><span><i style="background:rgba(34,211,238,.6)"></i>With the client</span></span></div>
+      <div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<em>${d}</em>`).join("")}${cells}</div></section>
+    <section class="t"><div class="th"><h3>Upcoming</h3><span class="n">${UPCOMING.length}</span></div>
+      ${UPCOMING.map(([d, w, title, sub, who]) => `<div class="mrow"><div class="mdate"><b>${d}</b><span>${w}</span></div><div><b>${title}</b><span class="mut">${sub}</span></div><div class="dots">${[...who].map((id) => `<span>${av(P[id].n, P[id].c, 20)}</span>`).join("")}</div></div>`).join("")}
+      <div class="fill"><span class="lbl">${ic("spark", 13)}Donna suggests</span><span>Everyone is free tonight 7:00 – 8:00 pm for a quick prep before Friday's client review.</span><button class="btn pri" data-toast="Donna books it with a Meet link">${ic("video")}Schedule a Meet</button></div></section>`; },
+  progress: () => `<section class="t s8"><div class="th"><h3>Progress log</h3><span class="n">${S.updates.length + OLDER.length}</span><span class="sp"></span><button class="btn sm" data-toast="Write an update, a decision or a note">${ic("plus", 13)}Add an update</button></div>
+      <div class="tl">${[...S.updates, ...OLDER].map((u) => `<div class="te ${u.k}"><p>${u.t}</p><span>${u.who} · ${u.at}</span></div>`).join("")}</div></section>
+    <section class="t"><div class="th"><h3>Stage journey</h3><span class="sp"></span><span class="mut">${S.stage + 1} of 7</span></div>
+      <div>${STAGES.map((s, i) => `<div class="jr ${i < S.stage ? "d" : i === S.stage ? "n" : ""}"><i>${i < S.stage ? ic("check", 12) : i + 1}</i><b>${s}</b><span class="mut">${i < S.stage ? STAGE_DATES[i] || "done" : i === S.stage ? "now" : ""}</span></div>`).join("")}</div>
+      ${S.stage < 6 ? `<button class="btn" style="margin-top:auto" data-stage>Move to ${STAGES[S.stage + 1]} ${ic("arrow", 13)}</button>` : ""}</section>`,
+  people: () => `<div class="pgrid6">${PEOPLE.map((p) => { const [st, txt] = status(p.id), n = open().filter((t) => t.who === p.id).length; return `<div class="pc" style="--c:${p.c}"><div class="band"></div>${face(p, 52)}<b>${p.n}</b><span class="role">${p.long}</span>
+        <span class="mm"><i class="sdot ${st}"></i>${txt} · ${n} open ${n === 1 ? "task" : "tasks"}</span><div class="track">${bars(p.id)}</div><p>Free hours today</p><button class="btn sm" data-person="${p.id}">View profile</button></div>`; }).join("")}
+      <div class="pc" style="--c:${CLIENT.c}"><div class="band"></div>${face(CLIENT, 52)}<b>${CLIENT.n}</b><span class="role">${CLIENT.long}</span><span class="mm">${ic("mail", 12)}Email invites only</span><p>No WhatsApp from Donna</p><button class="btn sm" data-person="c">View profile</button></div>
+      <button class="pc add" data-toast="Add a member: pick someone from your team">${ic("userplus", 22)}<b>Add a member</b><span class="mut">From your team, or a client person</span></button></div>`,
+  notes: () => `<section class="t"><div class="th"><h3>Meeting notes</h3><span class="n">2</span></div>
+      <button class="nitem on"><b>Team sync</b><span class="mut">Tue 8 Dec · 20 min · You, Rohan, Aditya</span></button>
+      <button class="nitem" data-toast="Opens that meeting's notes"><b>Discovery call</b><span class="mut">Fri 4 Dec · 40 min · with Dr. Joshi</span></button>
+      <button class="fill" data-toast="Paste the notes from Wispr here">${ic("plus", 18)}<span>Paste notes from a meeting. Donna pulls out the decisions and the action items.</span></button></section>
+    <section class="t s8 note"><div class="th"><h3>Team sync · Tue 8 Dec</h3><span class="sp"></span><button class="btn sm" data-toast="Three tasks added to the board">${ic("plus", 13)}Turn action items into tasks</button></div>
+      <h4>Summary</h4><ul><li>The booking flow is approved by the client; payments move to phase 2.</li><li>The quotation needs the dashboard add-on priced separately.</li></ul>
+      <h4>Decisions</h4><ul><li>Agreement draft goes out on Thursday.</li><li>Staging server before the build starts.</li></ul>
+      <h4>Action items</h4><ul><li>Sneha: send the agreement draft (Thu).</li><li>Rohan: confirm clinic timings with Dr. Joshi (Fri).</li><li>Aditya: doctor list screen (tomorrow).</li></ul></section>`,
+};
+function book() {
+  const counts = { calendar: UPCOMING.length, progress: S.updates.length + OLDER.length, people: PEOPLE.length + 1, notes: 2 };
+  return `<div class="book k-${S.style}" style="--acc:${SEC.find((s) => s[0] === S.tab)[3]}"><nav class="tabs" aria-label="Board sections">${SEC.map(([id, l, icn, c], i) =>
+    `<button class="tab${S.tab === id ? " on" : ""}" data-tab="${id}" style="--c:${c};z-index:${S.tab === id ? 20 : 10 - i}"${S.tab === id ? ' aria-current="page"' : ""}>${ic(icn, 15)}<span>${l}</span>${counts[id] ? `<span class="cnt">${counts[id]}</span>` : ""}</button>`).join("")}</nav>
+    <div class="page"><div class="grid">${BODY[S.tab]()}</div></div></div>`;
+}
+
+/* ================================================================ dialogs */
+const closeBtn = `<button class="btn sm ico" data-close aria-label="Close">${ic("x", 14)}</button>`;
+function coverSheet() {
+  return `<div class="modal" data-close><div class="sheet"><div class="th"><h3>Cover picture</h3><span class="mut">Your own photo: JPEG, PNG or WebP, up to 6 MB</span><span class="sp"></span>${closeBtn}</div>
+    <div class="cgrid"><button class="upl" data-upload="cover">${ic("upload", 20)}Upload your own</button>
+      ${S.coverImg ? `<button class="cth${S.cover === "custom" ? " on" : ""}" data-cover="custom"><div class="cv"><img src="${S.coverImg}" alt=""></div><span>Your photo</span></button>` : ""}
+      ${COVERS.map(([id, n]) => `<button class="cth${S.cover === id ? " on" : ""}" data-cover="${id}"><div class="cv">${cover(id)}</div><span>${n}</span></button>`).join("")}</div></div></div>`;
+}
+function picSheet() {
+  return `<div class="modal" data-close><div class="sheet"><div class="th"><h3>Profile picture</h3><span class="mut">Your own logo or photo: JPEG, PNG or WebP, up to 6 MB</span><span class="sp"></span>${closeBtn}</div>
+    <div class="mut" style="margin-top:12px">Your own</div><div class="pgrid"><button class="pt upl" data-upload="pic" aria-label="Upload your own picture">${ic("upload", 18)}Upload</button>
+      ${S.picImg ? `<button class="pt${S.pic === "custom" ? " on" : ""}" data-pic="custom" aria-label="Use your picture"><span class="pic"><img src="${S.picImg}" alt=""></span></button>` : ""}</div>
+    ${SETS.map(([, n, hint, ids]) => `<div class="mut">${n} · ${hint}</div><div class="pgrid">${ids.map((p) => `<button class="pt${S.pic === p ? " on" : ""}" data-pic="${p}" aria-label="Use this picture">${pic(p, 60, S.name)}</button>`).join("")}</div>`).join("")}</div></div>`;
+}
+function profile(id) {
+  const p = id === "c" ? CLIENT : P[id], mine = open().filter((t) => t.who === id);
+  const body = id === "c" ? `<p class="mut" style="margin:0">Client people only get email invites to meetings. Donna never messages them on WhatsApp.</p>
+      <div class="pstats"><div><b>2</b><span>meetings ahead</span></div><div><b>6 Dec</b><span>quote sent</span></div><div><b>${S.value}</b><span>proposed</span></div></div>
+      <div class="pact"><button class="btn pri" data-toast="Sends a calendar invite by email">${ic("mail")}Invite to a meeting</button><button class="btn" data-toast="Opens the client's details">Edit details</button></div>`
+    : `<div class="pstats"><div><b>${mine.length}</b><span>open tasks</span></div><div><b>${SCHED[0][id].reduce((n, [a, b]) => n + b - a, 0)} h</b><span>free today</span></div><div><b>${status(id)[1].replace("Free ", "")}</b><span>next free</span></div></div>
+      <span class="lbl">Free today · 9 am to 11 pm</span><div class="track">${bars(id)}</div>
+      <span class="lbl">Tasks on this board</span><div>${mine.length ? mine.map((t) => `<div class="ptask"><span>${t.t}</span><span class="mut">${t.due}</span></div>`).join("") : `<div class="ptask mut">Nothing open.</div>`}</div>
+      <div class="pact"><button class="btn pri" data-toast="Opens your WhatsApp chat with ${first(p.n)}">${ic("chat")}Message</button><button class="btn" data-toast="${p.admin ? `${first(p.n)} is already the admin` : `${first(p.n)} is now an admin of this board`}">${ic("shield")}${p.admin ? "Board admin" : "Make admin"}</button></div>`;
+  return `<div class="modal" data-close><div class="sheet prof" style="--c:${p.c}"><div class="pband">${closeBtn}</div><div class="pbody">${face(p, 68)}<div><h3>${p.n}</h3><span class="role">${p.long}</span></div>${body}</div></div></div>`;
+}
+
+/* ================================================================ drawing and events */
+function draw() {
+  $("#views").innerHTML = [["board", "Board"], ["tasks", "Tasks page"]].map(([id, l]) => `<button data-view="${id}" aria-pressed="${S.view === id}">${l}</button>`).join("");
+  $("#board").innerHTML = S.view === "tasks" ? tasksPage() : `<div class="grid">${hero()}${teamTile()}</div><div class="grid num-row" style="margin-top:12px">${numbers()}</div>${book()}`;
+  const input = $("#tinput"); if (input) input.value = S.mode === "sched" ? S.sd.t : S.draft.t;
+  $("#modal").innerHTML = S.pop === "cover" ? coverSheet() : S.pop === "pic" ? picSheet() : S.pop ? profile(S.pop.slice(2)) : "";
+}
+function addTask() {
+  const sched = S.mode === "sched", text = (sched ? S.sd.t : S.draft.t).trim();
+  if (!text) { toast(sched ? "Write what Donna should remind or do first" : "Write what needs doing first"); $("#tinput")?.focus(); return; }
+  S.calOpen = false;
+  if (sched) {
+    const when = `${dueLabel(S.sd.date)}, ${S.sd.time}`;
+    S.sched.unshift({ id: nextId++, board: BOARD, t: text, who: S.sd.who, ai: S.sd.ai, rep: S.sd.rep, next: when, on: true });
+    S.sd.t = ""; S.kind = "sched";
+    draw(); return toast(`Scheduled for ${first(P[S.sd.who].n)}: ${when}${S.sd.rep === "Once" ? "" : `, ${S.sd.rep.toLowerCase()}`}`);
+  }
+  S.tasks.unshift({ id: nextId++, t: text, who: S.draft.who, due: S.draft.due });
+  S.draft.t = ""; if (S.kind === "sched") S.kind = "todo";
+  draw(); toast(`Task added for ${first(P[S.draft.who].n)}, due ${DUES.includes(S.draft.due) ? S.draft.due.toLowerCase() : S.draft.due}`);
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-view],[data-kind],[data-tkind],[data-client],[data-open],[data-mode],[data-sfor],[data-rep],[data-ai],[data-sw],[data-focus],[data-tab],[data-style],[data-who],[data-toggle],[data-assign],[data-due],[data-calopen],[data-cal],[data-date],[data-add],[data-stage],[data-day],[data-pop],[data-person],[data-upload],[data-cover],[data-pic],[data-toast],[data-close]");
+  const hadCal = S.calOpen && !e.target.closest(".mcal,[data-calopen]");
+  if (hadCal) S.calOpen = false;
+  if (!t) { if (hadCal) draw(); return; }
+  const d = t.dataset;
+  if ("close" in d) { if (e.target.closest(".sheet") && !e.target.closest("button[data-close]")) return; S.pop = null; }
+  else if (d.tab) S.tab = d.tab;
+  else if (d.style) S.style = d.style;
+  else if (d.who) S.who = d.who;
+  else if (d.toggle) { const task = S.tasks.find((x) => x.id === +d.toggle); task.done = !task.done; }
+  else if (d.assign) S.draft.who = d.assign;
+  else if (d.due) { S.draft.due = d.due; S.draft.date = null; }
+  else if ("calopen" in d) { S.calFor = d.calopen; S.calOpen = !S.calOpen; }
+  else if (d.cal) { const m = S.cal.m + +d.cal; S.cal = { y: S.cal.y + Math.floor(m / 12), m: (m + 12) % 12 }; }
+  else if (d.date) { if (S.calFor === "sched") S.sd.date = +d.date; else { S.draft.date = +d.date; S.draft.due = dueLabel(+d.date); } S.calOpen = false; }
+  else if (d.view) S.view = d.view;
+  else if (d.kind) S.kind = d.kind;
+  else if (d.tkind) S.tkind = d.tkind;
+  else if (d.client) S.client = d.client;
+  else if (d.open) { if (d.open !== BOARD) return toast("Opens that client's board"); S.view = "board"; }
+  else if (d.mode) { S.mode = d.mode; S.calOpen = false; }
+  else if (d.sfor) S.sd.who = d.sfor;
+  else if (d.rep) S.sd.rep = d.rep;
+  else if ("ai" in d) S.sd.ai = !S.sd.ai;
+  else if (d.sw) { const x = S.sched.find((y) => y.id === +d.sw); x.on = !x.on; }
+  else if ("focus" in d) { S.mode = "sched"; draw(); $("#tinput").focus(); return; }
+  else if ("add" in d) return addTask();
+  else if ("stage" in d) { S.stage += 1; S.days = 0; S.updates.unshift({ k: "decision", who: "Yashraj", at: "Just now", t: `Moved the board to ${STAGES[S.stage]}.` }); toast(`Stage: ${STAGES[S.stage]}`); }
+  else if (d.day) S.day = +d.day;
+  else if (d.pop) S.pop = d.pop;
+  else if (d.person) S.pop = "p:" + d.person;
+  else if (d.upload) { fileFor = d.upload; $("#file").click(); return; }
+  else if (d.cover) { S.cover = d.cover; S.pop = null; }
+  else if (d.pic) { S.pic = d.pic; S.pop = null; }
+  else if (d.toast) { toast(d.toast); if (!hadCal) return; }
+  draw();
+});
+$("#file").addEventListener("change", (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast("Use a JPEG, PNG or WebP picture");
+  if (f.size > 6 * 1024 * 1024) return toast("That picture is over 6 MB");
+  const url = URL.createObjectURL(f);
+  if (fileFor === "cover") { S.coverImg = url; S.cover = "custom"; } else { S.picImg = url; S.pic = "custom"; }
+  S.pop = null; draw(); toast(fileFor === "cover" ? "Your cover photo is on the board" : "Your picture is on the board");
+});
+document.addEventListener("input", (e) => { if (e.target.id === "tinput") { if (S.mode === "sched") S.sd.t = e.target.value; else S.draft.t = e.target.value; } });
+document.addEventListener("change", (e) => { if (e.target.id === "ttime") S.sd.time = e.target.value; });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "tinput") addTask();
+  if (e.key === "Escape" && (S.pop || S.calOpen)) { S.pop = null; S.calOpen = false; draw(); }
+});
+draw();
+</script>
+</body>
+</html>

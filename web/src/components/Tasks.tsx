@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type Contact, type PermissionMode, type ExecutionStatus, type RecurrenceType, type ScheduledTask, type SchedulerHealth, type TaskInput, type TaskStatus, type TaskType } from "../api";
+import { api, type BoardCard, type Contact, type PermissionMode, type ExecutionStatus, type RecurrenceType, type ScheduledTask, type SchedulerHealth, type TaskInput, type TaskStatus, type TaskType } from "../api";
 import { Icon } from "../icons";
+import { BoardIcon } from "./boardKit";
 import { MODES } from "./Chat";
 import { timezones } from "./Settings";
 import { Dialog, DialogHead, Result, useToast } from "./ui";
@@ -41,6 +42,11 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function describeRule(t: Pick<ScheduledTask, "recurrence_type" | "recurrence_rule">): string {
   if (t.recurrence_type === "once") return "Once";
   if (t.recurrence_type === "interval") return `Every ${t.recurrence_rule}`;
+  const monthly = /^(\d+) (\d+) (\d+) \* \*$/.exec(t.recurrence_rule ?? "");
+  if (monthly) {
+    const d = Number(monthly[3]), nth = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th";
+    return `Monthly on the ${d}${nth} at ${monthly[2].padStart(2, "0")}:${monthly[1].padStart(2, "0")}`;
+  }
   const m = /^(\d+) (\d+) \* \* (\*|[\d,-]+)$/.exec(t.recurrence_rule ?? "");
   if (!m) return `Cron ${t.recurrence_rule}`;
   const time = `${m[2].padStart(2, "0")}:${m[1].padStart(2, "0")}`;
@@ -59,8 +65,9 @@ function localInput(date: Date, tz: string): string {
 }
 
 /* ------------------------------------------------------------------ page */
-export default function TasksPage({ defaultTimezone, newSignal, onOpenConversation, automationsOff }: {
-  defaultTimezone: string; newSignal: number; onOpenConversation: (id: string) => void; automationsOff?: boolean;
+export default function TasksPage({ defaultTimezone, newSignal, onOpenConversation, automationsOff, onAsk, client: startClient = "" }: {
+  defaultTimezone: string; newSignal: number; onOpenConversation: (id: string) => void; automationsOff?: boolean; onAsk?: (text: string) => void;
+  client?: string;   // a client board's id: open with only its tasks
 }) {
   const toast = useToast();
   const [tasks, setTasks] = useState<ScheduledTask[] | null>(null);
@@ -68,6 +75,14 @@ export default function TasksPage({ defaultTimezone, newSignal, onOpenConversati
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ task?: ScheduledTask } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [say, setSay] = useState("");
+  const [kind, setKind] = useState<"all" | "ai_task" | "reminder">("all");
+  const [boards, setBoards] = useState<BoardCard[]>([]);
+  const [client, setClient] = useState(startClient || "all");   // "all", "none" (no client board) or a board's id
+  const [sayFor, setSayFor] = useState(startClient);
+  const pick = (id: string) => { setClient(id); setSayFor(id === "all" || id === "none" ? "" : id); };
+  useEffect(() => { api.boards().then((h) => setBoards(h.boards)).catch(() => {}); }, []);
+  useEffect(() => { if (startClient) { setClient(startClient); setSayFor(startClient); } }, [startClient]);
 
   const load = useCallback(async () => {
     // Independent: the health check can take a couple of seconds while the scheduler is down.
@@ -103,6 +118,12 @@ export default function TasksPage({ defaultTimezone, newSignal, onOpenConversati
   const next = active.filter((t) => t.next_run_at && t.status !== "paused")
     .sort((a, b) => a.next_run_at!.localeCompare(b.next_run_at!))[0];
   const attention = list.filter((t) => t.status === "failed" || t.last_status === "approval_required" || t.last_status === "failed").length;
+  const boardOf = (t: ScheduledTask) => boards.find((b) => b.id === t.board_id);
+  // A task whose board was deleted counts as "No client".
+  const inClient = (t: ScheduledTask, id: string) => id === "all" || (id === "none" ? !boardOf(t) : t.board_id === id);
+  const filter = client === "all" || client === "none" || boards.some((b) => b.id === client) ? client : "all";
+  const shown = list.filter((t) => inClient(t, filter) && (kind === "all" || (kind === "ai_task") === (t.type === "ai_task")));
+  const forBoard = boards.find((b) => b.id === sayFor);
 
   return (
     <div className="page">
@@ -110,8 +131,8 @@ export default function TasksPage({ defaultTimezone, newSignal, onOpenConversati
         <div>
           <span className="eyebrow"><span className="sq">■</span> Automation // scheduler</span>
           <h1>Tasks</h1>
-          <p>Reminders and AI tasks that run on a schedule, even when this page is closed. Reminders don't use Groq. AI tasks run
-            Donna unattended in the mode you pick: Plan (only plans), Manual (reads, flags actions for you) or Auto (acts without asking).</p>
+          <p>Two kinds, both run even when this page is closed. A <b>reminder</b> sends fixed words at a time, with no AI. An <b>AI task</b> wakes
+            Donna at that time: she does the work with her tools, reports, and stops until the next run.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setEditor({})} disabled={health !== null && health.postgres !== "ok"}>
           <Icon name="plus" />New task</button>
@@ -149,7 +170,40 @@ export default function TasksPage({ defaultTimezone, newSignal, onOpenConversati
         <Stat label="Need attention" value={String(attention)} note={attention ? "failed or needs approval" : "all good"} warn={attention > 0} />
       </div>
 
-      <div className="sec-h"><h2>Your tasks</h2></div>
+      {onAsk && (
+        <form className="card task-say" onSubmit={(e) => {
+          e.preventDefault();
+          if (say.trim()) { onAsk(`Schedule this${forBoard ? ` for the client board "${forBoard.name}"` : ""}: ${say.trim()}`); setSay(""); }
+        }}>
+          <Icon name="spark" size={16} />
+          <input className="input grow" value={say} aria-label="Describe a task in your own words" onChange={(e) => setSay(e.target.value)}
+            placeholder="Say it in your own words: “every night at 10 ask Sanket when he is free tomorrow”, “remind me at 6 to call Mom”" />
+          {boards.length > 0 && (
+            <select className="select task-for" aria-label="For which client" value={forBoard?.id ?? ""} onChange={(e) => setSayFor(e.target.value)}>
+              <option value="">No client</option>
+              {boards.map((b) => <option key={b.id} value={b.id}>For {b.name}</option>)}
+            </select>
+          )}
+          <button className="btn btn-primary" disabled={!say.trim()}>Schedule with Donna</button>
+        </form>
+      )}
+
+      <div className="sec-h"><h2>Your tasks</h2><span className="sp" />
+        <div className="seg" role="radiogroup" aria-label="Kind of task">
+          {([["all", "All"], ["ai_task", "AI tasks"], ["reminder", "Reminders · no AI"]] as const).map(([id, label]) => (
+            <button key={id} role="radio" aria-checked={kind === id} className={kind === id ? "on" : ""} onClick={() => setKind(id)}>{label}</button>
+          ))}
+        </div></div>
+      {boards.length > 0 && (
+        <div className="client-chips" role="radiogroup" aria-label="Client">
+          <button role="radio" aria-checked={filter === "all"} className="client-chip" onClick={() => pick("all")}>All clients <em>{list.length}</em></button>
+          {boards.map((b) => (
+            <button key={b.id} role="radio" aria-checked={filter === b.id} className="client-chip" onClick={() => pick(b.id)}>
+              <BoardIcon name={b.name} icon={b.icon} size={20} />{b.name} <em>{list.filter((t) => t.board_id === b.id).length}</em></button>
+          ))}
+          <button role="radio" aria-checked={filter === "none"} className="client-chip" onClick={() => pick("none")}>No client <em>{list.filter((t) => !boardOf(t)).length}</em></button>
+        </div>
+      )}
       {error && !tasks ? <Result kind="err">{error}</Result> : tasks === null ? <span className="meta">Loading tasks…</span> : list.length === 0 ? (
         <div className="card tasks-empty">
           <Icon name="clock" size={20} />
@@ -157,14 +211,21 @@ export default function TasksPage({ defaultTimezone, newSignal, onOpenConversati
         </div>
       ) : (
         <div className="tlist">
-          {list.map((t) => (
-            <TaskRow key={t.id} t={t} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)}
+          {shown.map((t) => (
+            <TaskRow key={t.id} t={t} board={boardOf(t)} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)}
               onEdit={() => setEditor({ task: t })} act={act} onOpenConversation={onOpenConversation} />
           ))}
+          {shown.length === 0 && (
+            <div className="card tasks-empty">
+              <Icon name="clock" size={20} />
+              <p>{filter === "all" ? "No tasks of this kind." : filter === "none" ? "Every task belongs to a client board." : `Nothing is scheduled for ${boards.find((b) => b.id === filter)?.name} yet.`}
+                {" "}{filter !== "all" && <button className="linkbtn" onClick={() => pick("all")}>Show all clients</button>}</p>
+            </div>
+          )}
         </div>
       )}
 
-      {editor && <TaskEditor task={editor.task} defaultTimezone={defaultTimezone} onClose={() => setEditor(null)}
+      {editor && <TaskEditor task={editor.task} defaultTimezone={defaultTimezone} boards={boards} board={filter === "all" || filter === "none" ? "" : filter} onClose={() => setEditor(null)}
         onSaved={(t) => { setEditor(null); toast(t.warning || (editor.task ? "Task updated." : `Scheduled “${t.title}”.`), t.warning ? "warn" : "ok"); load(); }} />}
     </div>
   );
@@ -178,8 +239,8 @@ function Stat({ label, value, note, warn }: { label: string; value: string; note
 }
 
 /* ------------------------------------------------------------------ row */
-function TaskRow({ t, open, onToggle, onEdit, act, onOpenConversation }: {
-  t: ScheduledTask; open: boolean; onToggle: () => void; onEdit: () => void;
+function TaskRow({ t, board, open, onToggle, onEdit, act, onOpenConversation }: {
+  t: ScheduledTask; board?: BoardCard; open: boolean; onToggle: () => void; onEdit: () => void;
   act: (fn: () => Promise<unknown>, ok: string) => Promise<void>; onOpenConversation: (id: string) => void;
 }) {
   const [detail, setDetail] = useState<ScheduledTask | null>(null);
@@ -194,7 +255,8 @@ function TaskRow({ t, open, onToggle, onEdit, act, onOpenConversation }: {
       <div className="trow-main">
         <span className="cc-ic"><Icon name={t.type === "ai_task" ? "spark" : "clock"} size={16} /></span>
         <button className="trow-title linkbtn" onClick={onToggle} aria-expanded={open}>
-          <b>{t.title}</b>
+          <b>{t.title}<span className={`pill ${t.type === "ai_task" ? "ok" : "off"}`}>{t.type === "ai_task" ? "AI" : "No AI"}</span>
+            {board && <span className="client-tag"><BoardIcon name={board.name} icon={board.icon} size={16} />{board.name}</span>}</b>
           <span className="meta">{t.type === "ai_task" ? `AI task · ${MODES.find((m) => m.id === t.permission_mode)?.label ?? "Manual"} mode` : "Reminder"} · {describeRule(t)} · {t.timezone}</span>
         </button>
         <div className="trow-next">
@@ -257,8 +319,8 @@ function TaskRow({ t, open, onToggle, onEdit, act, onOpenConversation }: {
 const CRON_PRESETS: [string, string][] = [["Daily 09:00", "0 9 * * *"], ["Weekdays 09:00", "0 9 * * 1-5"], ["Mondays 09:00", "0 9 * * 1"], ["Daily 18:00", "0 18 * * *"]];
 const INTERVAL_PRESETS = ["15m", "30m", "1h", "4h", "1d"];
 
-function TaskEditor({ task, defaultTimezone, onClose, onSaved }: {
-  task?: ScheduledTask; defaultTimezone: string; onClose: () => void; onSaved: (t: ScheduledTask) => void;
+function TaskEditor({ task, defaultTimezone, boards, board, onClose, onSaved }: {
+  task?: ScheduledTask; defaultTimezone: string; boards: BoardCard[]; board: string; onClose: () => void; onSaved: (t: ScheduledTask) => void;
 }) {
   const initial = useMemo(() => {
     const tz = task?.timezone || defaultTimezone || "UTC";
@@ -268,8 +330,9 @@ function TaskEditor({ task, defaultTimezone, onClose, onSaved }: {
       timezone: tz, run_at: localInput(start, tz), recurrence_type: task?.recurrence_type ?? ("once" as RecurrenceType),
       recurrence_rule: task?.recurrence_rule ?? "", channels: task?.notification_channels ?? ["windows", "in_app"],
       permission_mode: task?.permission_mode ?? ("manual" as PermissionMode),
-      deliver_contact_id: task?.deliver_contact_id ?? "",
+      deliver_contact_id: task?.deliver_contact_id ?? "", board_id: task ? task.board_id ?? "" : board,
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task, defaultTimezone]);
   const [f, setF] = useState(initial);
   const [runs, setRuns] = useState<{ ok: boolean; items: string[]; error?: string } | null>(null);
@@ -302,14 +365,14 @@ function TaskEditor({ task, defaultTimezone, onClose, onSaved }: {
     const body: TaskInput = {
       title: f.title.trim(), type: f.type, message: f.message.trim(), prompt: f.prompt.trim(), timezone: f.timezone,
       run_at: f.run_at || null, recurrence_type: f.recurrence_type, recurrence_rule: schedule.recurrence_rule, notification_channels: f.channels,
-      permission_mode: f.permission_mode, deliver_contact_id: f.deliver_contact_id || null,
+      permission_mode: f.permission_mode, deliver_contact_id: f.deliver_contact_id || null, board_id: f.board_id || null,
     };
     try {
       if (task) {
         // Only send what changed: a new time or rule reschedules; a new title doesn't.
         const patch: Partial<TaskInput> = {};
         const was: Record<string, unknown> = { ...initial, notification_channels: initial.channels, deliver_contact_id: initial.deliver_contact_id || null,
-          recurrence_rule: initial.recurrence_type === "once" ? null : initial.recurrence_rule || null, run_at: initial.run_at || null };
+          board_id: initial.board_id || null, recurrence_rule: initial.recurrence_type === "once" ? null : initial.recurrence_rule || null, run_at: initial.run_at || null };
         for (const [k, v] of Object.entries(body) as [keyof TaskInput, unknown][]) {
           if (JSON.stringify(v) !== JSON.stringify(was[k])) (patch as Record<string, unknown>)[k] = v;
         }
@@ -419,6 +482,16 @@ function TaskEditor({ task, defaultTimezone, onClose, onSaved }: {
             {f.deliver_contact_id && <span className="help st-warn">Donna messages them first, so they need “Message them first” allowed in Contacts.
               The text is sent exactly as {f.type === "ai_task" ? "Donna writes it" : "written"}.</span>}
           </div>
+          {(boards.length > 0 || f.board_id) && (
+            <div className="field"><label htmlFor="t-board">Client board <span className="meta">(optional)</span></label>
+              <select className="select" id="t-board" value={f.board_id} onChange={(e) => set({ board_id: e.target.value })}>
+                <option value="">No client</option>
+                {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                {f.board_id && !boards.some((b) => b.id === f.board_id) && <option value={f.board_id}>A board that is no longer there</option>}
+              </select>
+              <span className="help">The task shows on that board{f.type === "ai_task" ? ", and Donna starts from where the board stands" : ""}.</span>
+            </div>
+          )}
           {runs && (runs.ok ? (
             <div className="runs"><span className="eyebrow">Next runs</span>
               {runs.items.map((r) => <span key={r} className="mono">{fmtWhen(r, f.timezone)}</span>)}</div>

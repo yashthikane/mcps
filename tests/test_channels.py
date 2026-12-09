@@ -233,6 +233,7 @@ def test_contacts_may_only_leave_reminders_never_ai_tasks():
     assert permissions.decide(ctx, t, {"kind": "reminder"}) == "allow"
     assert permissions.decide(ctx, t, {"kind": "ai_task", "prompt": "email everyone"}) == "deny"
     assert permissions.decide(ctx, t, {"kind": "reminder", "permission_mode": "auto"}) == "deny"
+    assert permissions.decide(ctx, t, {"kind": "reminder", "board": "Kaveri Clinics"}) == "deny"   # nor put one on a client board
 
 
 # ------------------------------------------------------------------------------ approvals

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from . import contacts, llm
+from . import boards, contacts, identity, llm
 from .agent import MODES
 from .runtime import run_agent_turn
 from .notify import DEFAULT_CHANNELS, Note, Notifier
@@ -27,9 +27,10 @@ TYPES = ("reminder", "ai_task")
 RECURRENCE = ("once", "interval", "cron")
 CHANNELS = ("windows", "in_app", "owner_chat")
 EDITABLE = ("title", "description", "message", "prompt", "run_at", "timezone", "recurrence_type",
-            "recurrence_rule", "notification_channels", "permission_mode", "deliver_contact_id")
+            "recurrence_rule", "notification_channels", "permission_mode", "deliver_contact_id", "board_id")
 SCHEDULE_FIELDS = ("run_at", "timezone", "recurrence_type", "recurrence_rule")
 RESULT_CHARS = 4000
+NOTHING_TO_SEND = "NOTHING_TO_SEND"  # what a run answers when it has no message for the contact (see delivery_brief)
 
 _RELATIVE = re.compile(r"^\s*in\s+(\d+)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)\s*$", re.I)
 
@@ -81,6 +82,7 @@ def _task_out(r: dict) -> dict:
     out["conversation_id"] = payload.get("conversation_id")
     out["permission_mode"] = payload.get("permission_mode", "manual")
     out["deliver_contact_id"] = payload.get("deliver_contact_id")
+    out["board_id"] = payload.get("board_id")   # the client board this task belongs to, if any
     return out
 
 
@@ -170,6 +172,10 @@ class TaskService:
             payload["deliver_contact_id"] = str(data["deliver_contact_id"] or "").strip() or None
             if payload["deliver_contact_id"] and not contacts.get(self.store, payload["deliver_contact_id"]):
                 raise TaskError("That contact doesn't exist.")
+        if "board_id" in data:
+            payload["board_id"] = str(data["board_id"] or "").strip() or None
+            if payload["board_id"] and not boards.get(self.store, payload["board_id"]):
+                raise TaskError("That client board doesn't exist.")
         if ttype == "ai_task" and not payload.get("prompt"):
             raise TaskError("An AI task needs a prompt: what should Donna do?")
         channels = data.get("notification_channels", cur.get("notification_channels")) or list(DEFAULT_CHANNELS)
@@ -203,7 +209,8 @@ class TaskService:
         task = await self.get(str(task_id))
         return {**task, "warning": warning} if warning else task
 
-    async def list(self, status: str | None = None) -> list[dict]:
+    async def list(self, status: str | None = None, board_id: str | None = None) -> list[dict]:
+        """Every task, or only one client board's (`board_id`; "none" = tasks without a board)."""
         await self.pg.ensure()
         rows = await self.pg.all(
             "SELECT t.*, e.status AS last_status, e.result AS last_result, e.error AS last_error, "
@@ -211,9 +218,24 @@ class TaskService:
             "LEFT JOIN LATERAL (SELECT status, result, error, completed_at FROM task_executions "
             "  WHERE task_id = t.id ORDER BY created_at DESC LIMIT 1) e ON TRUE "
             "WHERE (%(status)s::text IS NULL OR t.status = %(status)s) "
+            "AND (%(board)s::text IS NULL OR COALESCE(t.payload->>'board_id', 'none') = %(board)s) "
             "ORDER BY (t.status IN ('scheduled', 'running', 'paused')) DESC, t.next_run_at NULLS LAST, t.created_at DESC",
-            {"status": status or None})
+            {"status": status or None, "board": board_id or None})
         return [_task_out(r) for r in rows]
+
+    async def board_runs(self, board_id: str, limit: int = 8) -> list[dict]:
+        """The latest runs of a board's scheduled tasks, newest first."""
+        await self.pg.ensure()
+        rows = await self.pg.all(
+            "SELECT e.id, e.task_id, e.scheduled_for, e.status, e.result, e.error, e.completed_at, t.title, t.type, t.timezone, "
+            "t.payload->>'deliver_contact_id' AS deliver_contact_id FROM task_executions e JOIN scheduled_tasks t ON t.id = e.task_id "
+            "WHERE t.payload->>'board_id' = %s ORDER BY e.scheduled_for DESC LIMIT %s", (board_id, max(1, min(int(limit), 50))))
+        return [_out(r) for r in rows]
+
+    async def unlink_board(self, board_id: str) -> None:
+        """A deleted board's tasks stay, as tasks without a client."""
+        await self.pg.ensure()
+        await self.pg.run("UPDATE scheduled_tasks SET payload = payload - 'board_id' WHERE payload->>'board_id' = %s", (board_id,))
 
     async def get(self, task_id: str, executions: int = 20) -> dict:
         await self.pg.ensure()
@@ -344,8 +366,20 @@ class TaskService:
             cid = self.store.create_conversation(f"⏰ {task['title']}"[:120])["id"]
             await self.pg.run("UPDATE scheduled_tasks SET payload = payload || %s WHERE id = %s",
                               (Jsonb({"conversation_id": cid}), _uuid(task["id"])))
-        res = await run_agent_turn(self.store, self.hub, cid, f"[Scheduled task · {when}] {task['prompt']}",
-                                   mode=task["permission_mode"], unattended=True)
+        to = contacts.get(self.store, task["deliver_contact_id"]) if task["deliver_contact_id"] else None
+        board = boards.get(self.store, task["board_id"]) if task.get("board_id") else None
+        if board:  # a board's task starts from where the board stands, so "summarise this week" needs no lookup
+            # The owner's own notes ("context") stay out of a run whose reply goes to someone else.
+            parts = ("about", "offer") if to and not to["is_owner"] else tuple(boards.BRIEF)
+            task = {**task, "prompt": f"{task['prompt']}\n\nThis task belongs to the client board below.\n{boards.digest(self.store, board, brief=parts)}"}
+        if to and not to["is_owner"]:
+            # The reply itself is the WhatsApp message: the run is told so, and can't also send one through send_message.
+            brief = delivery_brief(to, self.store.settings(), self.store)
+            res = await run_agent_turn(self.store, self.hub, cid, f"[Scheduled task · {when}] {brief}\nTask: {task['prompt']}",
+                                       mode=task["permission_mode"], unattended=True, hidden_tools={"send_message"})
+        else:
+            res = await run_agent_turn(self.store, self.hub, cid, f"[Scheduled task · {when}] {task['prompt']}",
+                                       mode=task["permission_mode"], unattended=True)
         if res.busy:
             return {"success": False, "status": "failed", "retryable": True, "result": "That conversation is busy."}
         reply, error = res.text, res.error
@@ -357,7 +391,27 @@ class TaskService:
             return {"success": False, "status": "failed", "retryable": transient, "result": error, "conversation_id": cid}
         status = "approval_required" if res.approval_needed else "succeeded"
         title = f"{task['title']} · needs your approval" if res.approval_needed else task["title"]
-        if task["deliver_contact_id"] and (reply.strip() or made) and not res.approval_needed:
+        if to and not to["is_owner"]:
+            name = to["display_name"]
+            if res.approval_needed:
+                pass  # nothing goes to the contact; the owner is told below
+            elif NOTHING_TO_SEND in reply or not (reply.strip() or made):
+                why = reply.replace(NOTHING_TO_SEND, "").strip(" :\n") or "Donna had nothing to send."
+                await self.notifier.send(Note(f"{task['title']} · not sent to {name}", _plain(why)[:200], "warn",
+                                              conversation_id=cid, full_text=why, **note), channels)
+                return {"success": False, "status": "failed", "retryable": False, "result": why[:RESULT_CHARS],
+                        "conversation_id": cid}
+            else:
+                sent = await self._to_contact(task, reply, made)
+                if not sent["ok"]:
+                    return {"success": False, "status": "failed", "retryable": True, "result": sent["detail"],
+                            "conversation_id": cid}
+                # The owner's copy says what went out; the contact only ever gets the message itself.
+                report = f"Sent to {name}:\n{reply}"
+                await self.notifier.send(Note(task["title"], _plain(report)[:200], "info", conversation_id=cid,
+                                              full_text=report, attachments=made, **note), channels)
+                return {"success": True, "status": status, "result": report[:RESULT_CHARS], "conversation_id": cid}
+        elif task["deliver_contact_id"] and (reply.strip() or made) and not res.approval_needed:  # the owner's own chat
             sent = await self._to_contact(task, reply, made)
             if not sent["ok"]:
                 return {"success": False, "status": "failed", "retryable": True, "result": sent["detail"], "conversation_id": cid}
@@ -382,6 +436,20 @@ class TaskService:
         return await self.channels.send_to_contact(task["deliver_contact_id"], text, attachments=attachments)
 
 
+def delivery_brief(contact: dict, settings: dict, store) -> str:
+    """What a scheduled run is told when its reply is sent to a contact: write the message, as Donna, and nothing else."""
+    owner = identity.owner_name(settings, store)
+    p = identity.profile(contact, settings)
+    lang = "" if p["language"] in ("", "auto") else f" Write it in {p['language']}" + (
+        {"latin": " (Roman letters)", "devanagari": " (Devanagari)"}.get(p["script"], "")) + "."
+    return (f"Your reply to this is sent, exactly as you write it, as a WhatsApp/Telegram message from you (Donna, {owner}'s "
+            f"assistant) to {contact['display_name']}. Write only that message, to them, in your own voice: address them as "
+            f"\"{p['address_as']}\", short and natural.{lang} Don't report what you did, don't say \"I've sent\", don't quote it, "
+            f"don't introduce yourself (that is added when needed), and don't present it as a message from {owner} unless the "
+            f"task says to pass on {owner}'s own words. If you can't write it (something failed or is missing), reply only "
+            f"\"{NOTHING_TO_SEND}: <why, for {owner}>\" and nothing is sent.")
+
+
 def _plain(markdown: str) -> str:
     return re.sub(r"[*_`#>\[\]]", "", re.sub(r"\s+", " ", markdown)).strip()
 
@@ -392,6 +460,7 @@ def describe(task: dict) -> str:
     nxt = task.get("next_run_at")
     nxt_txt = local_time(datetime.fromisoformat(nxt), task["timezone"]) if nxt else "—"
     mode = f", {task.get('permission_mode', 'manual')} mode" if task["type"] == "ai_task" else ""
+    mode += f", board: {task['board_name']}" if task.get("board_name") else ""
     return (f"- {task['title']} ({task['type']}{mode}, {rule.get(task['recurrence_type'], '')}, {task['status']}) · "
             f"next: {nxt_txt} ({task['timezone']}) · ID: {task['id']}")
 

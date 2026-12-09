@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import DATA_DIR, ROOT, approvals, audit, availability, contact_requests, contacts, files, identity, images, inbox, jira, llm, pakka, expense_drafts, memory, permissions, pg, runtime_tools, tasks, vault
+from . import DATA_DIR, ROOT, approvals, audit, availability, boards, boards_api, contact_requests, contacts, files, identity, images, inbox, jira, llm, pakka, expense_drafts, memory, permissions, pg, runtime_tools, tasks, team_loop, vault
 from .agent import MODES, RUNS, Run, run_chat
 from .channels.base import ChannelError, WebhookRejected
 from .channels.manager import ChannelManager
@@ -84,8 +84,15 @@ async def lifespan(app: FastAPI):
     app.state.tasks.channels = app.state.channels
     runtime_tools.services.store, runtime_tools.services.channels = app.state.store, app.state.channels
     await app.state.channels.start()
+    # Client boards: the team's check-ins, briefs and reminders run from one small in-process clock (no model calls).
+    app.state.team = team_loop.TeamLoop(app.state.store, app.state.channels, app.state.hub)
+    app.state.channels.team = app.state.team
+    team_loop.service = app.state.team
+    team_clock = asyncio.create_task(app.state.team.run())
     log.info("Donna started with %d tools", len(app.state.hub.all_tools()))
     yield
+    team_clock.cancel()
+    team_loop.service = None
     await app.state.channels.stop()
     runtime_tools.services.store = runtime_tools.services.channels = None
     tasks.service = None
@@ -770,6 +777,7 @@ class TaskIn(BaseModel):
     notification_channels: list[str] | None = None
     permission_mode: str | None = None
     deliver_contact_id: str | None = None
+    board_id: str | None = None        # the client board it belongs to
 
 
 class TaskPatch(BaseModel):
@@ -784,6 +792,7 @@ class TaskPatch(BaseModel):
     notification_channels: list[str] | None = None
     permission_mode: str | None = None
     deliver_contact_id: str | None = None
+    board_id: str | None = None
 
 
 class PreviewIn(BaseModel):
@@ -814,8 +823,15 @@ async def scheduler_health(request: Request):
 
 
 @app.get("/api/v1/scheduled-tasks")
-async def list_tasks(request: Request, status: str | None = None):
-    return await _tasks_call(T(request).list(status))
+async def list_tasks(request: Request, status: str | None = None, board_id: str | None = None):
+    """board_id: only that client board's tasks ("none" = tasks without a board)."""
+    return await _tasks_call(T(request).list(status, board_id))
+
+
+@app.get("/api/v1/scheduled-task-runs")
+async def board_task_runs(request: Request, board_id: str, limit: int = 8):
+    """The latest runs of one client board's scheduled tasks."""
+    return await _tasks_call(T(request).board_runs(board_id, limit))
 
 
 @app.post("/api/v1/scheduled-tasks")
@@ -1458,6 +1474,29 @@ class SettingsIn(BaseModel):
     menu_options: list[dict] | None = None
     meeting_default_minutes: int | None = None
     meeting_hours: dict | None = None
+    team_loop_enabled: bool | None = None
+    team_checkin_time: str | None = None
+    team_nudge_time: str | None = None
+    team_plan_time: str | None = None
+    team_brief_time: str | None = None
+    team_days: list[int] | None = None
+    team_reminder_minutes: int | None = None
+    board_ai_suggestions: bool | None = None
+
+
+def _check_team_settings(values: dict) -> None:
+    for key in ("team_checkin_time", "team_nudge_time", "team_plan_time", "team_brief_time"):
+        if key in values:
+            try:
+                values[key] = boards.hhmm(boards.minutes_of(values[key]))
+                if not 0 <= boards.minutes_of(values[key]) < 1440:
+                    raise ValueError
+            except (TypeError, ValueError) as e:
+                raise HTTPException(400, "Times are HH:MM, like 21:00.") from e
+    if "team_days" in values:
+        values["team_days"] = sorted({int(d) for d in values["team_days"] if 0 <= int(d) <= 6})
+    if "team_reminder_minutes" in values and not 0 <= values["team_reminder_minutes"] <= 120:
+        raise HTTPException(400, "The reminder is 0 to 120 minutes before the meeting.")
 
 
 def _check_away_settings(values: dict) -> None:
@@ -1510,6 +1549,7 @@ def put_settings(body: SettingsIn, request: Request):
     values = {k: v for k, v in body.model_dump().items() if v is not None}
     if values.get("permission_mode", "manual") not in MODES:
         raise HTTPException(400, "permission_mode must be plan, manual or auto")
+    _check_team_settings(values)
     if values.get("llm_provider", "groq") not in llm.PROVIDERS:
         raise HTTPException(400, "llm_provider must be groq or claude_code")
     if "jira_projects" in values:
@@ -1646,6 +1686,9 @@ def open_data_folder():
     if os.name == "nt":
         os.startfile(DATA_DIR)  # noqa: S606 - opens the local data folder in Explorer
     return {"ok": True, "path": str(DATA_DIR)}
+
+
+app.include_router(boards_api.router)
 
 
 # =============================================================================== UI

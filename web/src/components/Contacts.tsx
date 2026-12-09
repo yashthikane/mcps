@@ -54,11 +54,11 @@ export default function ContactsPage() {
       {list === null ? <span className="meta">Loading…</span> : known.length === 0 ? (
         <div className="card tasks-empty"><Icon name="smile" size={20} /><p>No contacts yet. Add the people Donna may talk to, or enable
           someone from “Discovered” after they message you.</p></div>
-      ) : <div className="tlist">{known.map((c) => <ContactRow key={c.id} c={c} onOpen={() => setOpen(c.id)} />)}</div>}
+      ) : <div className="ctiles">{known.map((c) => <ContactTile key={c.id} c={c} onOpen={() => setOpen(c.id)} />)}</div>}
 
       {discovered.length > 0 && (<>
         <div className="sec-h"><h2>Discovered</h2><span className="meta">people who messaged Donna but aren't enabled</span></div>
-        <div className="tlist">{discovered.map((c) => <ContactRow key={c.id} c={c} onOpen={() => setOpen(c.id)} />)}</div>
+        <div className="ctiles">{discovered.map((c) => <ContactTile key={c.id} c={c} onOpen={() => setOpen(c.id)} />)}</div>
       </>)}
 
       {adding && <AddContact onClose={() => setAdding(false)} onSaved={(c) => { setAdding(false); load(); setOpen(c.id); }} />}
@@ -67,22 +67,32 @@ export default function ContactsPage() {
   );
 }
 
-function ContactRow({ c, onOpen }: { c: Contact; onOpen: () => void }) {
+/** A stable colour per contact, from their name. */
+const TILE_COLOURS = ["#A855F7", "#22D3EE", "#F472B6", "#FBBF24", "#34D399", "#FB923C", "#818CF8", "#F87171", "#2DD4BF", "#C084FC"];
+export function tileColour(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  return TILE_COLOURS[h % TILE_COLOURS.length];
+}
+export const initialOf = (name: string) => (Array.from(name.trim())[0] ?? "?").toUpperCase();
+
+/** A contact as a square with their first initial. On hover or focus it grows and shows the full name and details. */
+function ContactTile({ c, onOpen }: { c: Contact; onOpen: () => void }) {
   const mode = CONTACT_MODES.find((m) => m.id === c.mode)!;
+  const where = c.identities.map((i) => `${i.channel_id === "whatsapp" ? "WhatsApp" : "Telegram"} ${i.phone ? `+${i.phone}` : i.external_id}`).join(" · ") || "No channel yet";
+  const state = c.is_owner ? "You" : c.paused ? "Paused" : mode.label;
   return (
-    <article className="card trow">
-      <div className="trow-main">
-        <span className="cc-ic"><Icon name={c.is_owner ? "key" : "smile"} size={16} /></span>
-        <button className="trow-title linkbtn" onClick={onOpen}>
-          <b>{c.display_name}{c.is_owner && <span className="tag">you · owner</span>}</b>
-          <span className="meta">{c.identities.map((i) => `${i.channel_id === "whatsapp" ? "WhatsApp" : "Telegram"} ${i.phone ? `+${i.phone}` : i.external_id}`).join(" · ") || "no channel yet"}
-            {c.last_interaction_at ? ` · last message ${timeAgo(c.last_interaction_at)}` : ""}</span>
-        </button>
-        {c.paused && <span className="pill off">Paused</span>}
-        {!c.is_owner && <span className={`pill ${c.mode === "auto" ? "ok" : c.mode === "disabled" ? "off" : "warn"}`}>{mode.label}</span>}
-        <button className="btn btn-ghost btn-sm" onClick={onOpen}><Icon name="pen" />{c.discovered ? "Review" : "Edit"}</button>
-      </div>
-    </article>
+    <button className={`ctile${c.mode === "disabled" && !c.is_owner ? " dim" : ""}`} onClick={onOpen} style={{ "--tile": tileColour(c.display_name) } as React.CSSProperties}
+      aria-label={`${c.display_name}, ${state}. ${where}`}>
+      <span className="ctile-face" aria-hidden="true">{initialOf(c.display_name)}</span>
+      <span className={`ctile-dot ${c.is_owner ? "me" : c.paused ? "off" : c.mode === "auto" ? "ok" : c.mode === "disabled" ? "off" : "warn"}`} aria-hidden="true" />
+      <span className="ctile-card" aria-hidden="true">
+        <b>{c.display_name}</b>
+        <span>{state}{c.discovered ? " · not enabled" : ""}</span>
+        <span>{where}</span>
+        {c.last_interaction_at ? <span>Last message {timeAgo(c.last_interaction_at)}</span> : null}
+      </span>
+    </button>
   );
 }
 

@@ -40,6 +40,7 @@ KEYWORDS = {
     "jira": r"\bjira\b|\bissues?\b|\btickets?\b|\bsprint|\bstory\b|\bepic|\bbacklog|\bbug\b|\b[a-z][a-z0-9]{1,9}-\d+\b|progress|status of|kahan tak|update on",
     "pakka": r"expens|\bsplit|splitwise|\bowes?\b|\bowed\b|\bpaid\b|settle|balance|\bbills?\b|\brent\b|grocer|electricity|"
              r"\bwifi\b|\bmaid\b|\bflat\b|roommate|\bpakka\b|kharch|hisa+b|udhaar|₹|\brs\.?\s?\d|\d+\s?(rs|rupees?)\b",
+    "boards": r"\bboards?\b|\bclients?\b|\bprojects?\b|\bteam\b|availab|progress|stand ?up|\bsync\b|who is free|log (an |the )?update",
     "memory": r"remember|forget|memor|\byaad\b|note (that|this)",
     "requests": r"callback|call (me|back)|phone|request|enquir|inquir|meeting|message for|tell \w+|urgent",
     "messaging": r"whatsapp|telegram|\bcontacts?\b|\btext (him|her|them)\b|message (him|her|them|to)|send (a |an )?message|"
@@ -65,7 +66,7 @@ def needs_approval(tool: Tool, args: dict) -> bool:
 
 class Run:
     def __init__(self, conversation_id: str, unattended: bool = False, mode: str = "manual",
-                 ctx: TurnContext | None = None):
+                 ctx: TurnContext | None = None, hidden: set[str] | None = None):
         self.id = "r_" + uuid.uuid4().hex[:8]
         self.conversation_id = conversation_id
         self.cancelled = False
@@ -75,6 +76,7 @@ class Run:
         self.mode = mode if mode in MODES else "manual"
         self.approval_needed = False
         self.ctx = ctx  # None: the owner in the web chat
+        self.hidden = set(hidden or ())  # tool names this run may not see or call (tasks.py: no send_message when the reply is the message)
 
     def decide(self, call_id: str, approved: bool) -> bool:
         fut = self.pending.get(call_id)
@@ -133,6 +135,7 @@ def system_prompt(settings: dict, mode: str = "manual") -> str:
         now = datetime.now(ZoneInfo(tz))
     except Exception:  # noqa: BLE001 - unknown timezone name
         now, tz = datetime.now().astimezone(), "local"
+    owner = (settings.get("owner_name") or "").strip() or "the user"
     return (
         "You are Donna, a capable personal assistant running locally for one user. "
         f"Current date and time: {now.strftime('%A, %d %B %Y, %H:%M')} ({tz}).\n"
@@ -145,6 +148,12 @@ def system_prompt(settings: dict, mode: str = "manual") -> str:
         "- Tools that send, change or delete things ask the user for approval automatically. Just call them; don't ask for confirmation in text first.\n"
         "- If a tool says a service isn't connected or a sign-in expired, tell the user to fix it in Connections.\n"
         "- If the user rejected an action, acknowledge it and don't retry.\n"
+        f"- Messaging other people (send_message, or a scheduled task with deliver_to): you write to them as Donna, {owner}'s "
+        f"assistant, in your own voice, e.g. \"Hi Rahul, could you share your availability for tomorrow?\". Call {owner} by name, "
+        f"never \"I\". Never write \"Message from {owner}\" yourself; set from_owner only when the user explicitly says to pass on "
+        "their own words. Your report about what you sent goes to the user, never to that person.\n"
+        "- To message someone at a set time (once or repeating): schedule_task with kind=\"ai_task\", deliver_to=their name and a "
+        "prompt saying what to ask or tell them. One task per person. The task's reply is the message; never put send_message in it.\n"
         "- Call one tool at a time. Be concise and use Markdown lists for several items."
         + MODE_PROMPTS.get(mode, "")
     )
@@ -222,6 +231,8 @@ async def run_chat(store, hub: MCPHub, run: Run, text: str, forced_groups: set[s
     available = hub.enabled_tools(settings) + runtime_tools.available(settings)
     if run.unattended:  # a scheduled task must not schedule more tasks
         available = [t for t in available if t.group != "schedule"]
+    if run.hidden:
+        available = [t for t in available if t.name not in run.hidden]
     if run.mode == "plan":  # plan mode may only read
         available = [t for t in available if not t.writes]
     if ctx and ctx.channel_id and not ctx.is_contact:  # the owner makes pictures in the web chat; contacts get them sent
@@ -326,7 +337,7 @@ async def _run_tool(store, hub: MCPHub, run: Run, settings: dict, call_id: str, 
     carrying the text that goes back to the model."""
     ctx = run.ctx
     tool = find_tool(hub, call["name"], settings)
-    if tool and tool.name in runtime_tools.HIDDEN:  # only approvals run these, never the model
+    if tool and (tool.name in runtime_tools.HIDDEN or tool.name in run.hidden):  # never the model's to call (in this run)
         tool = None
     try:
         args = json.loads(call["arguments"] or "{}")

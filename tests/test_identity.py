@@ -165,16 +165,18 @@ async def test_owner_updates_a_request_and_donna_tells_the_contact(mgr, store):
 
 
 async def test_relayed_messages_are_attributed_not_impersonated(mgr, store):
+    """The owner's own words, passed on because he asked for that (from_owner); see test_outreach.py for the rest."""
     store.set_settings(owner_name="Yashraj")
     aai = mother(store)
     runtime_tools.services.store, runtime_tools.services.channels = store, mgr
     try:
-        ok, out = await runtime_tools.call(runtime_tools.find("send_message"), {"contact": "Aai", "text": "Kai karalyas"},
-                                           None, store)
+        ok, out = await runtime_tools.call(runtime_tools.find("send_message"),
+                                           {"contact": "Aai", "text": "Kai karalyas", "from_owner": True}, None, store)
     finally:
         runtime_tools.services.store = runtime_tools.services.channels = None
     sent = FakeChannel.sent[0].text
     assert ok and sent.startswith("Namaskar Aai! Mi Donna") and sent.endswith("Yashraj cha message: Kai karalyas")
+    assert "kay madat" not in sent  # Donna wrote first: no "how can I help you?"
     assert contacts.get(store, aai["id"])
 
 

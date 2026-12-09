@@ -17,6 +17,7 @@ import tools.news_tools
 import tools.drive_tools
 import tools.jira_tools        # Jira Cloud
 import tools.pakka_tools       # Shared expenses in Pakka (Splitwise-style API)
+import tools.board_tools       # Client boards and the team
 
 if __name__ == "__main__":
     mcp.run()

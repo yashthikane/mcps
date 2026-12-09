@@ -6,8 +6,9 @@ profile (relationship, language, script, tone, formality, greeting, introduction
 instructions); empty fields fall back to the relationship's defaults.
 
 Two things are enforced in code, not only asked of the model:
-- the introduction: the first reply in a chat (or after a long silence) always tells the person who
-  Donna is (`with_introduction`);
+- the introduction: the first message in a chat always tells the person who Donna is, once
+  (`with_introduction`; again only after INTRO_GAP of silence). A message Donna starts herself opens
+  with the short form (`opening`), without "How can I help you?";
 - the owner's name: it comes from Settings or the owner contact, never a placeholder like "(User)".
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ from zoneinfo import ZoneInfo
 from . import contacts, memory
 
 ASSISTANT = "Donna"
-INTRO_GAP = 3 * 24 * 3600  # re-introduce after three quiet days
+INTRO_GAP = 30 * 24 * 3600  # introduced once per chat; again only after a month of silence
 
 RELATIONSHIPS: dict[str, dict] = {
     "family": {"label": "Family", "tone": "warm, familiar and respectful", "formality": "casual"},
@@ -102,8 +103,23 @@ def introduction(contact: dict, settings: dict, store=None) -> str:
     return f"{p['greeting'] or 'Hello'} {addr}! I'm {ASSISTANT}, {owner}'s personal AI assistant. How can I help you?"
 
 
+def opening(contact: dict, settings: dict, store=None) -> str:
+    """Who Donna is, for a message she starts herself (a scheduled question, something the owner asked her to
+    ask): the introduction up to the sentence that names her, without "How can I help you?"."""
+    intro = introduction(contact, settings, store)
+    kept = []
+    for part in re.split(r"(?<=[.!?।])\s+|[\r\n]+", intro):
+        if not part.strip():
+            continue
+        kept.append(part.strip())
+        if ASSISTANT.lower() in part.lower():
+            return " ".join(kept)
+    return intro  # a custom introduction that never names Donna: sent as written
+
+
 def relay(contact: dict, settings: dict, text: str, store=None) -> str:
-    """A message the owner asked Donna to pass on, attributed to the owner, in the contact's language."""
+    """The owner's own words, passed on because the owner explicitly asked for that: attributed to the owner, in
+    the contact's language. Everything else Donna sends in her own voice (runtime_tools send_message)."""
     owner = owner_name(settings, store)
     text = (text or "").strip()
     # Already in Donna's voice ("Yashraj is asking…", "I'm Donna…"): prefixing would double the attribution.
@@ -160,7 +176,7 @@ def passed_on(contact: dict, settings: dict, rtype: str, store=None) -> str:
 
 
 def needs_introduction(store, channel_conversation: dict | None) -> bool:
-    """First message from Donna in this chat, or the chat was quiet for INTRO_GAP."""
+    """First message from Donna in this chat, or Donna last wrote in it more than INTRO_GAP (a month) ago."""
     if not channel_conversation:
         return True
     introduced = channel_conversation.get("introduced_at")

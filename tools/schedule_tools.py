@@ -53,29 +53,24 @@ async def schedule_task(title: str, when: str, kind: str = "reminder", prompt: s
     """
     Schedule a reminder or an AI task.
     - title: short name, e.g. "Call Mom". For a reminder it is the notification text.
-    - when: first run as LOCAL time without an offset, e.g. 2026-10-01T18:00, or relative: "in 30 minutes",
-      "in 2 hours". For cron schedules it is the earliest start (use the current time for "from now on").
-    - kind: "reminder" (just a notification, no AI) or "ai_task" (Donna runs `prompt` at that time,
-      e.g. "Send the weekly report to ana@example.com").
-    - permission_mode (ai_task only): "manual" (default: actions that send, change or delete are skipped and flagged),
-      "auto" (the task may send/change/delete without asking; use it when the user says not to ask, and the user
-      approves this once now) or "plan" (the task only writes a plan).
-    - recurrence: "once", "interval" (rule like 30m, 2h, 1d) or "cron" (5-field rule in local time,
-      e.g. "0 9 * * *" daily 09:00, "0 9 * * 1" Mondays 09:00, "30 18 * * 1-5" weekdays 18:30).
-    - deliver_to: where the result goes. "me" = the user's own WhatsApp/Telegram (plus Donna's notifications),
-      "web" = Donna's notifications only (the default), or ONE contact's name to message that person (several
-      people = one task each). Files the task makes (PDFs, pictures) are sent along.
-    - Messaging a person at that time: kind="ai_task", deliver_to=their name, prompt = what to ask or tell them,
-      e.g. "Ask Rahul for his schedule and availability for tomorrow". The task's reply IS the message, sent as
-      Donna in her own voice; never write send_message in the prompt. For fixed words instead, kind="reminder"
-      with message="the exact text to send" (no AI at run time).
-    - message (reminder with a contact in deliver_to): the exact words that person receives.
+    - when: first run, LOCAL time without an offset (2026-10-01T18:00) or relative ("in 30 minutes"). For cron it
+      is the earliest start (the current time for "from now on").
+    - kind: "reminder" (a notification, no AI) or "ai_task" (Donna runs `prompt` at that time).
     - prompt (ai_task): every step, as an instruction to yourself, e.g. "Read the Notion page 'Content plan', make a
-      PDF of it with create_document, upload it with upload_to_drive and reply with the Drive link."
-    - board: a client board's name, when the task is about that client ("for Kaveri Clinics"). It then shows on that
-      board and under that client on the Tasks page, and an ai_task is given the board's status when it runs.
+      PDF of it with create_document and reply with it."
+    - recurrence: "once", "interval" (rule 30m, 2h, 1d) or "cron" (rule = 5 fields, local time: "0 9 * * *" daily
+      09:00, "0 9 * * 1" Mondays, "30 18 * * 1-5" weekdays 18:30).
+    - permission_mode (ai_task): "manual" (default: sending, changing or deleting is skipped and flagged), "auto"
+      (allowed without asking: when the user says not to ask; they approve it once now) or "plan".
+    - deliver_to: "web" (default: Donna's notifications), "me" (also the user's WhatsApp/Telegram) or ONE contact's
+      name (several people = one task each). To message a person: kind="ai_task", deliver_to=their name, prompt =
+      what to ask or tell them; the task's reply IS the message, so never put send_message in the prompt. For
+      fixed words: kind="reminder" with message = the exact text they receive.
+    - board: a client board's name when the task is about that client. It shows on that board, and an ai_task is
+      given the board's status when it runs.
     Returns the task with its ID and next run.
     """
+    # The model reads all of this: keep it under hub.BUILTIN_DESCRIPTION characters.
     async def go(svc):
         target = _deliver(svc, deliver_to)
         if board.strip():

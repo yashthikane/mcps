@@ -181,3 +181,18 @@ def test_http_api(tmp_path, fake_llm):
         assert "attachment" in export.headers["content-disposition"] and export.json()["conversations"]
         assert c.post("/api/v1/wipe").json()["deleted"] == 1
         assert c.get("/api/v1/conversations").json() == []
+
+
+async def test_every_built_in_tool_description_reaches_the_model_whole(hub, store):
+    """A description longer than the limit is cut off, and the model never sees the arguments explained after the cut."""
+    from donna import hub as hub_module
+    tools = [t for t in hub.enabled_tools(store.settings()) if t.server == "donna"]
+    assert len(tools) > 50
+    too_long = {t.name: len(t.description) for t in tools if len(t.description or "") > hub_module.BUILTIN_DESCRIPTION}
+    assert too_long == {}
+    spec = next(t for t in tools if t.name == "schedule_task").spec()["function"]["description"]
+    assert "board: a client board's name" in spec and "deliver_to:" in spec and spec.rstrip().endswith("next run.")
+    groups = {}
+    for t in tools:   # one connection's tools go out together: keep each well inside the free tier's 8K tokens a minute
+        groups[t.group] = groups.get(t.group, 0) + len(json.dumps(t.spec()))
+    assert max(groups.values()) < 10_000, groups   # about 2,500 tokens

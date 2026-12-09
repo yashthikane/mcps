@@ -605,3 +605,85 @@ def test_the_client_brief_is_kept_and_donna_reads_it(store):
     assert "booking app" in for_others and "prefers calls" not in for_others
     assert set(boards.BRIEF) <= set(boards.get(store, b["id"]))
     assert "note_about_client" in __import__("donna.hub", fromlist=["x"]).WRITES and hasattr(board_tools, "note_about_client")
+
+
+async def test_donna_runs_a_board_from_chat(team, store, monkeypatch):
+    """Everything the board page can do, through the chat tools: make a board, fill it, tasks, people, and delete."""
+    from donna import hub
+    from tools import board_tools
+    monkeypatch.setattr(team_loop, "service", team)
+    tool = lambda name: getattr(getattr(board_tools, name), "fn", getattr(board_tools, name))  # noqa: E731
+
+    out = await tool("create_board")("Brewline  Coffee", "retainer", "Cafe chain", about="Six cafes in Pune.", website="brewline.example",
+                                     industry="Food")
+    assert out.startswith("Created the board Brewline Coffee (stage Onboarding, with 2 starter tasks). Filled in: tagline, about, industry, website.")
+    assert "Still empty: offer, context, location, value." in out
+    b = boards.find(store, "brewline")
+    assert (b["about"], b["props"]) == ("Six cafes in Pune.", {"industry": "Food", "website": "brewline.example"})
+    assert (await tool("create_board")("brewline coffee")).startswith("Error: there is already a board")
+    assert (await tool("create_board")("Other", "nonsense")).startswith("Error: Unknown template")
+
+    out = await tool("update_board")("brewline", offer="A loyalty app.", stage="next", location="Pune", value="₹1.2 L", industry="-")
+    assert out == "Updated Brewline Coffee: offer, stage, industry, location, value. Stage is now Active."
+    b = boards.find(store, "brewline")
+    assert (b["offer"], b["stage"], b["about"]) == ("A loyalty app.", "Active", "Six cafes in Pune.")   # what wasn't passed stays
+    assert b["props"] == {"website": "brewline.example", "location": "Pune", "value": "₹1.2 L"}
+    assert (await tool("update_board")("brewline", stage="review")).endswith("Stage is now Review.")
+    assert (await tool("update_board")("brewline", stage="Shipped")).startswith("Error: Stage must be one of")
+    assert await tool("update_board")("brewline") == "Error: say what to change."
+    assert (await tool("update_board")("brewline", name="Brewline")).startswith("Updated Brewline: name.")
+
+    status = await tool("board_status")("brewline")
+    task_id = next(i["id"] for i in boards.items(store, b["id"]) if i["text"] == "Set the review date")
+    assert f"- #{task_id} Set the review date" in status and "Stages: Onboarding → Active → Review → Renewal" in status
+    assert "Proposed value: ₹1.2 L" in status and "What we are offering: A loyalty app." in status
+
+    # people: a client person, then someone from the team (by name), a role change, and off again
+    assert await tool("add_board_person")("brewline", "Asha Rao", role="Founder", email="asha@example.com") == \
+        "Added Asha Rao (Founder) to Brewline as a client contact."
+    assert await tool("add_board_person")("brewline", "asha rao", role="CEO") == "Updated Asha Rao on Brewline."
+    assert (await tool("add_board_person")("brewline", "Nobody Here", kind="team")).startswith("Error: no team member")
+    assert await tool("add_board_person")("brewline", "rohan", kind="team", role="lead") == "Added Rohan Kulkarni to Brewline as team lead."
+    assert await tool("add_board_person")("brewline", "rohan", kind="team", role="admin") == "Rohan Kulkarni is now board admin on Brewline."
+    assert (await tool("add_board_person")("brewline", "rohan", kind="team", role="boss")).startswith("Error: Role must be")
+    people = {p["name"]: p for p in boards.people(store, b["id"])}
+    assert (people["Asha Rao"]["role"], people["Asha Rao"]["email"], people["Rohan Kulkarni"]["role"]) == ("CEO", "asha@example.com", "admin")
+
+    # tasks: by number or by words; assign, date, done, reopen, remove
+    change = tool("update_board_task")
+    assert (await change("brewline", f"#{task_id}", assign_to="rohan", due="tomorrow")).startswith(
+        f"Brewline: open #{task_id} Set the review date (Rohan Kulkarni, due ")
+    assert (await change("brewline", "review date", status="done")).startswith("Brewline: done ")
+    assert (await change("brewline", "review date", status="open", assign_to="nobody", due="none")) == f"Brewline: open #{task_id} Set the review date"
+    assert (await change("brewline", "monthly scope", text="Agree the scope for January")).endswith("Agree the scope for January")
+    assert (await change("brewline", "zzz", status="done")).startswith("Error: no task on Brewline")
+    assert (await change("brewline", "the", status="done")).startswith("Error: several task")
+    assert await change("brewline", "review date", status="maybe") == "Error: status must be done or open."
+    assert await change("brewline", "review date", remove=True) == "Removed from Brewline: Set the review date"
+    assert [i["text"] for i in boards.items(store, b["id"])] == ["Agree the scope for January"]
+
+    assert await tool("remove_board_person")("brewline", "asha") == "Removed Asha Rao from Brewline."
+    assert await tool("delete_board")("brewline") == "Deleted the board Brewline."
+    assert boards.get(store, b["id"]) is None and (await tool("board_status")("brewline")).startswith("Error: No board matches")
+
+    # every board tool is registered; the ones that can't be undone, or that message people, wait for approval
+    assert set(hub.TOOL_GROUP) >= {"create_board", "update_board", "delete_board", "update_board_task", "add_board_person",
+                                   "remove_board_person", "cancel_board_meeting", "read_webpage"}
+    assert {"delete_board", "cancel_board_meeting", "schedule_board_meeting"} <= hub.CONFIRM
+    assert {"create_board", "update_board", "update_board_task", "add_board_person", "remove_board_person"} <= hub.WRITES - hub.CONFIRM
+    assert "read_webpage" not in hub.WRITES
+
+
+async def test_cancelling_a_board_meeting_from_chat(team, store, monkeypatch):
+    from tools import board_tools
+    monkeypatch.setattr(team_loop, "service", team)
+    cancel = getattr(board_tools.cancel_board_meeting, "fn", board_tools.cancel_board_meeting)
+    assert await cancel("kaveri") == "Error: Kaveri Clinics has no meeting ahead."
+    day = tomorrow(store)
+    boards.create_meeting(store, team.board["id"], "Sprint review", day, 30, "21:00")
+    boards.create_meeting(store, team.board["id"], "Design walkthrough", day, 30, "19:00")
+    assert (await cancel("kaveri")).startswith("Error: no meeting on Kaveri Clinics")       # two ahead: say which
+    assert (await cancel("kaveri", "sprint")).startswith("Cancelled Sprint review (")
+    left = boards.meetings(store, board_id=team.board["id"], statuses=("booked", "suggested"))
+    assert [m["title"] for m in left] == ["Design walkthrough"]
+    assert (await cancel("kaveri")).startswith("Cancelled Design walkthrough (")                # the only one left

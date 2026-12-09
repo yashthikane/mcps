@@ -48,7 +48,11 @@ BUILTIN = [
      "tools": ["expense_balances", "list_shared_expenses", "update_shared_expense", "delete_shared_expense",
                "add_expense_person"]},  # + add_shared_expense / settle_up (drafts, runtime_tools)
     {"id": "boards", "name": "Client boards", "icon": "board", "source": "Built-in", "setup": None,
-     "tools": ["list_boards", "board_status", "log_board_update", "add_board_task", "note_about_client", "team_availability", "schedule_board_meeting"]},
+     "tools": ["list_boards", "board_status", "create_board", "update_board", "delete_board", "note_about_client",
+               "log_board_update", "add_board_task", "update_board_task", "add_board_person", "remove_board_person",
+               "team_availability", "schedule_board_meeting", "cancel_board_meeting"]},
+    {"id": "web", "name": "Web pages", "icon": "globe", "source": "Built-in", "setup": None,
+     "tools": ["read_webpage"]},
 ]
 TOOL_GROUP = {t: c["id"] for c in BUILTIN for t in c["tools"]}
 
@@ -56,12 +60,16 @@ TOOL_GROUP = {t: c["id"] for c in BUILTIN for t in c["tools"]}
 CONFIRM = {"send_email", "reply_email", "forward_email", "send_draft", "delete_email",
            "create_event", "update_event", "delete_event", "delete_page", "cancel_scheduled_task",
            "add_jira_comment", "move_jira_issue", "update_shared_expense", "delete_shared_expense",
-           "schedule_board_meeting"}
+           "schedule_board_meeting", "cancel_board_meeting", "delete_board"}
 # Built-in tools that change something but don't need approval in manual mode. Plan mode hides
 # these and CONFIRM: it may only read.
 WRITES = CONFIRM | {"mark_email", "create_draft", "create_page", "update_page_title", "append_text_to_page",
                     "schedule_task", "snooze_scheduled_task", "generate_image", "create_document",
-                    "upload_to_drive", "add_expense_person", "log_board_update", "add_board_task", "note_about_client"}
+                    "upload_to_drive", "add_expense_person", "log_board_update", "add_board_task", "note_about_client",
+                    "create_board", "update_board", "update_board_task", "add_board_person", "remove_board_person"}
+# How much of a tool's description the model is sent. Donna's own are written to fit (tests/test_agent_api.py);
+# an added MCP server's can be any length, so they are cut short to protect the 8K tokens a minute.
+BUILTIN_DESCRIPTION, EXTERNAL_DESCRIPTION = 1600, 600
 # External tools whose names look like writes get the same treatment.
 WRITE_WORDS = re.compile(r"(write|edit|delete|remove|move|rename|commit|push|drop|insert|update|create|send|post|put|exec|run)", re.I)
 
@@ -79,7 +87,8 @@ class Tool:
 
     def spec(self) -> dict:
         return {"type": "function", "function": {
-            "name": self.name, "description": (self.description or "")[:600], "parameters": self.schema}}
+            "name": self.name, "parameters": self.schema,
+            "description": (self.description or "")[:BUILTIN_DESCRIPTION if self.server == "donna" else EXTERNAL_DESCRIPTION]}}
 
 
 @dataclass

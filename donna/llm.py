@@ -301,6 +301,8 @@ async def _fake_turn(messages: list, tools: list):
     elif (m := re.search(r"\b(pdf|markdown) (?:of|about) (.+)", user, re.I)) and "create_document" in names:
         yield call("create_document", {"title": m.group(2).strip()[:60], "content": f"## Notes\n- {m.group(2).strip()}",
                                        "format": "md" if m.group(1).lower() == "markdown" else "pdf"})
+    elif (m := re.search(r"client board (?:for|called) ([\w .&-]+)", user, re.I)) and "create_board" in names:
+        yield call("create_board", {"name": m.group(1).strip()})
     elif (m := re.search(r"\bnews (?:on|about) (.+)", user, re.I)) and "get_news" in names:
         yield call("get_news", {"topics": m.group(1).strip()})
     elif (m := re.search(r"\b([A-Z][A-Z0-9]{1,9}-\d+)\b", user)) and "get_jira_issue" in names:

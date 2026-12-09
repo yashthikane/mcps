@@ -519,6 +519,30 @@ async def test_owner_phone_chat_doesnt_make_pictures(mgr, store, monkeypatch, pi
     assert "generate_image" not in calls[0]["tools"] and FakeChannel.pictures == []
 
 
+async def test_the_owner_gets_the_same_donna_on_their_phone(mgr, store, monkeypatch):
+    """WhatsApp is only another window: the owner's message runs the same tools as the web chat (here: a client board)."""
+    from donna import boards, team_loop
+    monkeypatch.setattr(team_loop, "service", team_loop.TeamLoop(store, mgr, mgr.hub))
+    calls = count_llm_calls(monkeypatch)
+    owner = contact(store, sender="555", name="Me")
+    contacts.set_owner(store, owner["id"])
+    await deliver(mgr, incoming("create a client board for Brewline Coffee", sender="555", name="Me"))
+    assert {"create_board", "update_board", "board_status", "update_board_task", "add_board_person"} <= set(calls[0]["tools"])
+    assert [b["name"] for b in boards.list_all(store)] == ["Brewline Coffee"]
+    assert "Created the board Brewline Coffee" in FakeChannel.sent[-1].text
+
+
+async def test_a_contact_cannot_touch_boards_or_read_web_pages(mgr, store, monkeypatch):
+    from donna import boards, team_loop
+    monkeypatch.setattr(team_loop, "service", team_loop.TeamLoop(store, mgr, mgr.hub))
+    calls = count_llm_calls(monkeypatch)
+    contact(store, documents="on", images="on")   # even with every other ability switched on
+    await deliver(mgr, incoming("create a client board for Brewline Coffee from https://brewline.example"))
+    offered = set(calls[0]["tools"]) if calls else set()
+    assert not offered & {"create_board", "update_board", "delete_board", "board_status", "list_boards", "read_webpage"}
+    assert boards.list_all(store) == []
+
+
 # ------------------------------------------------------------------------------ documents on channels
 async def test_documents_are_sent_as_files_to_contacts_and_the_owner(mgr, store, monkeypatch):
     sent_docs = []

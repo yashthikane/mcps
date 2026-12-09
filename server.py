@@ -18,6 +18,7 @@ import tools.drive_tools
 import tools.jira_tools        # Jira Cloud
 import tools.pakka_tools       # Shared expenses in Pakka (Splitwise-style API)
 import tools.board_tools       # Client boards and the team
+import tools.web_tools         # Read a public web page (a client's website)
 
 if __name__ == "__main__":
     mcp.run()

@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import DATA_DIR, ROOT, approvals, audit, availability, boards, boards_api, contact_requests, contacts, files, identity, images, inbox, jira, llm, pakka, expense_drafts, memory, permissions, pg, runtime_tools, tasks, team_loop, vault
 from .agent import MODES, RUNS, Run, run_chat
@@ -378,6 +378,34 @@ async def google_authorize():
     except google_auth.GoogleAuthError as e:
         raise HTTPException(400, str(e)) from e
     except Exception as e:  # noqa: BLE001 - timeouts, user closed the tab, network
+        if "runnable browser" in str(e):   # Donna on a server: the page offers the two-step sign-in instead
+            raise HTTPException(400, "Donna's server has no browser to open. Reload this page and use the two-step sign-in.") from e
+        raise HTTPException(400, f"Google sign-in didn't finish: {str(e)[:200] or type(e).__name__}. Try again.") from e
+    return {"ok": True, **info}
+
+
+class GoogleSignIn(BaseModel):
+    pasted: str = Field(max_length=4000)
+
+
+@app.post("/api/v1/connections/google/authorize/start")
+def google_authorize_start():
+    """Sign-in from a browser on another device (Donna on a server): the Google link to open."""
+    from tools import google_auth
+    try:
+        return {"ok": True, **google_auth.begin()}
+    except google_auth.GoogleAuthError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/v1/connections/google/authorize/finish")
+async def google_authorize_finish(body: GoogleSignIn):
+    from tools import google_auth
+    try:
+        info = await asyncio.to_thread(google_auth.finish, body.pasted)
+    except google_auth.GoogleAuthError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001 - no network while reading the account's address
         raise HTTPException(400, f"Google sign-in didn't finish: {str(e)[:200] or type(e).__name__}. Try again.") from e
     return {"ok": True, **info}
 

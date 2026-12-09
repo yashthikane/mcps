@@ -586,6 +586,9 @@ export const api = {
     return request<{ ok: boolean; project_id: string; filename: string }>("POST", "/connections/google/credentials", fd);
   },
   authorizeGoogle: () => request<{ ok: boolean; email: string }>("POST", "/connections/google/authorize"),
+  // Donna on a server: sign in from this browser in two steps (open Google's link, paste the address it lands on)
+  googleSignInStart: () => request<{ ok: boolean; url: string; lands_on: string }>("POST", "/connections/google/authorize/start"),
+  googleSignInFinish: (pasted: string) => request<{ ok: boolean; email: string }>("POST", "/connections/google/authorize/finish", { pasted }),
   testGoogle: () => request<{ events: string[]; emails: string[] }>("POST", "/connections/google/test"),
   disconnectGoogle: (forgetClient = false) => request("DELETE", `/connections/google?forget_client=${forgetClient}`),
   connectNotion: (token: string) => request<{ ok: boolean; pages: string[] }>("POST", "/connections/notion", { token }),

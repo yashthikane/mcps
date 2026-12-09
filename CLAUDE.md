@@ -97,7 +97,8 @@ Keep `requirements.txt` UTF-8. PowerShell's `pip freeze >` writes UTF-16.
 - `tools/google_auth.py`: one Google sign-in shared by Gmail, Calendar and Drive (`tools/drive_tools.py`).
   - Scopes are gmail.modify + gmail.send + calendar + drive.file (only files Donna creates). Sign-ins from before Drive lack it: `has_scope(DRIVE)`; the Drive card then shows Sign in.
   - Only `{refresh_token, scopes, email}` and the OAuth client are stored.
-  - `authorize()` runs `InstalledAppFlow.run_local_server` (blocking, so it's called from a thread).
+  - `authorize()` runs `InstalledAppFlow.run_local_server` (blocking, so it's called from a thread). It needs a browser on Donna's own machine, so it is only used when the page is open on 127.0.0.1/localhost.
+  - Opened from another device (the VM over Tailscale, `REMOTE` in `Connections.tsx`), sign-in takes two steps: `begin()` gives Google's link with the redirect `http://127.0.0.1:53682/` (`LANDING`; nothing listens there, a Desktop-app client allows any loopback port); the owner's tab ends on that address, they paste it back, and `finish()` exchanges the code (state + PKCE, 15 minutes, one pending sign-in). Routes: `POST /connections/google/authorize/start|finish`. The saved `scopes` are what Google actually allowed; Gmail and Calendar are required, Drive may be missing.
   - `RefreshError` → `needs_reauth` (tokens in Testing mode expire after 7 days).
 - **Scheduling** splits work across processes. The scheduler decides *when* a task runs; Donna decides *how*.
   - `scheduler/src/` (Node) owns recurrence math (`recurrence.ts`: once / interval `30m` / cron in the task's timezone), `next_run_at`, and one delayed BullMQ job per task (`jobId task-<id>-<epochMs>`).

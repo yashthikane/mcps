@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, type Connection, type ImageModel, type JiraProject, type ServerConfig, type ToolInfo } from "../api";
 import { Icon } from "../icons";
 import { Dialog, DialogHead, Result, StatePill, Switch, useToast } from "./ui";
@@ -91,7 +91,7 @@ function ConnCard({ c, reload, openWizard, onTools }: {
   } else if (auth === "not_set_up" || auth === "needs_auth") {
     actions = <button className="btn btn-primary btn-sm" onClick={() => openWizard(c.setup as WizardKind)}>{auth === "needs_auth" ? "Sign in" : "Connect"}</button>;
   } else if (auth === "needs_reauth") {
-    actions = (
+    actions = REMOTE ? <button className="btn btn-primary btn-sm" onClick={() => openWizard("google")}>Re-authorize</button> : (
       <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => {
         toast("Finish signing in on the Google tab that just opened.");
         act("reauth", api.authorizeGoogle, "Google re-authorized.");
@@ -242,6 +242,8 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (v
 }
 
 const ext = (href: string, label: string) => <a href={href} target="_blank" rel="noopener noreferrer">{label}</a>;
+/** Donna is open from another device (a server on the tailnet): she can't open a browser there, so Google sign-in takes two steps here. */
+const REMOTE = !["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname);
 
 /* ============================================================================ Google */
 export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; onDone: () => void; onClose: () => void }) {
@@ -270,6 +272,22 @@ export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; on
       setAuth({ state: "ok", text: r.email });
     } catch (e) {
       setAuth({ state: "err", text: (e as Error).message });
+    }
+  };
+  // The two-step sign-in (REMOTE): Google's link is fetched when the step opens, then the pasted address finishes it.
+  const [link, setLink] = useState<{ url: string; lands_on: string } | null>(null);
+  const [pasted, setPasted] = useState("");
+  const newLink = useCallback(() => api.googleSignInStart().then(setLink).catch((e) => setAuth({ state: "err", text: (e as Error).message })), []);
+  useEffect(() => { if (REMOTE && i === 3 && !link) void newLink(); }, [i, link, newLink]);
+  const finish = async () => {
+    setAuth({ state: "busy" });
+    try {
+      const r = await api.googleSignInFinish(pasted);
+      setAuth({ state: "ok", text: r.email });
+    } catch (e) {
+      setAuth({ state: "err", text: (e as Error).message });
+      setPasted("");
+      void newLink();   // a link and its address work once
     }
   };
   useEffect(() => {
@@ -320,7 +338,32 @@ export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; on
         {upload.state === "err" && <Result kind="err"><span className="st-err mono" style={{ fontSize: 12 }}>✕ {upload.text}</span></Result>}
         <span className="help">The client ID and secret are stored in Windows Credential Manager, not in a file.</span>
       </>)}
-      {i === 3 && (<>
+      {i === 3 && REMOTE && (<>
+        <h3 className="wz-h">Sign in with Google</h3>
+        <p>Donna runs on your server, so you sign in from this browser in two steps.</p>
+        <ol className="steps-list gsi">
+          <li>
+            <span>Open Google, choose your account and allow everything it lists. If Google says the app isn't verified, click <b>Continue</b>: it's your own app.</span>
+            <a className={`btn btn-primary${link && auth.state !== "ok" ? "" : " off"}`} href={link?.url} target="_blank" rel="noopener noreferrer"><Icon name="key" />Open Google sign-in</a>
+          </li>
+          <li>
+            <span>The tab then says <b>this site can't be reached</b>. That is expected. Copy the whole address from its address bar
+              (it starts with <span className="mono">{link?.lands_on ?? "http://127.0.0.1"}</span>) and paste it here.</span>
+            <div className="gsi-row">
+              <input className="input mono" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={`${link?.lands_on ?? "http://127.0.0.1"}/?state=…&code=…`}
+                aria-label="The address the Google tab ended on" disabled={auth.state === "busy" || auth.state === "ok"} spellCheck={false}
+                onKeyDown={(e) => e.key === "Enter" && pasted.trim() && finish()} />
+              <button className="btn btn-primary" onClick={finish} disabled={!pasted.trim() || auth.state === "busy" || auth.state === "ok"}>
+                {auth.state === "busy" ? "Checking…" : "Finish sign-in"}</button>
+            </div>
+          </li>
+        </ol>
+        {auth.state === "ok" && <Result><span className="okline">✓ Signed in as {auth.text}</span></Result>}
+        {auth.state === "err" && <Result kind="err"><span className="st-err" style={{ fontSize: 12.5 }}>✕ {auth.text}</span></Result>}
+        <span className="help">Signing in again to allow Google Drive? First enable the {ext("https://console.cloud.google.com/apis/library/drive.googleapis.com", "Google Drive API")} in
+          the same Cloud project. Donna only gets the files she creates, never the rest of your Drive.</span>
+      </>)}
+      {i === 3 && !REMOTE && (<>
         <h3 className="wz-h">Sign in with Google</h3>
         <p>Your browser opens Google's consent screen. Choose your account and allow access, then come back here.</p>
         <span className="help">Signing in again to allow Google Drive? First enable the {ext("https://console.cloud.google.com/apis/library/drive.googleapis.com", "Google Drive API")} in

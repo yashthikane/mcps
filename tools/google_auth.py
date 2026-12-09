@@ -5,13 +5,15 @@
 # full token JSON) because Credential Manager rejects long values.
 
 import json
+import os
 import threading
 import time
+from urllib.parse import parse_qs, urlsplit
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
+from google_auth_oauthlib.flow import Flow, InstalledAppFlow
 from googleapiclient.discovery import build
 
 from donna import vault
@@ -23,6 +25,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/drive.file",     # only files Donna creates, never the rest of Drive
 ]
 DRIVE = "https://www.googleapis.com/auth/drive.file"
+NEEDED = [s for s in SCOPES if s != DRIVE]             # a sign-in without these is refused; Drive may be left out
 NO_DRIVE = ("Google Drive isn't allowed yet. Enable the Google Drive API in your Google Cloud project, then open "
             "Donna → Connections → Google Drive and sign in again.")
 TOKEN_URI = "https://oauth2.googleapis.com/token"
@@ -38,6 +41,13 @@ class GoogleAuthError(Exception):
 _lock = threading.Lock()
 _creds: Credentials | None = None
 _status_cache: tuple[float, dict] | None = None
+
+# Signing in when Donna runs on a server (no browser there; the owner's browser is on another device).
+# Google sends the browser back to this loopback address with the code. Nothing listens on it, so the tab shows
+# "can't be reached" and the owner pastes that address into Donna. A Desktop-app OAuth client allows any loopback port.
+LANDING = "http://127.0.0.1:53682/"
+PENDING_SECONDS = 15 * 60
+_pending: tuple[float, Flow, str] | None = None        # (started, flow with its PKCE verifier, state)
 
 
 def parse_client_file(raw: str | bytes) -> dict:
@@ -80,19 +90,35 @@ def _reset() -> None:
     _status_cache = None
 
 
-def authorize(timeout_seconds: int = 300) -> dict:
-    """Open the Google consent screen in the user's browser and store the refresh token. Blocking."""
+def _config() -> dict:
     client = _client()
     if not client:
         raise GoogleAuthError("Upload credentials.json first.")
-    config = {"installed": {
+    return {"installed": {
         "client_id": client["client_id"],
         "client_secret": client["client_secret"],
         "auth_uri": "https://accounts.google.com/o/oauth2/auth",
         "token_uri": TOKEN_URI,
         "redirect_uris": ["http://localhost"],
     }}
-    flow = InstalledAppFlow.from_client_config(config, SCOPES)
+
+
+def _save(creds: Credentials, scopes: list[str]) -> dict:
+    """Keep the refresh token of a finished sign-in, with the account's address and what was allowed."""
+    if not creds.refresh_token:
+        raise GoogleAuthError("Google didn't return a refresh token. Remove Donna's access at myaccount.google.com/permissions and try again.")
+    gmail = build("gmail", "v1", credentials=creds, cache_discovery=False)
+    email = gmail.users().getProfile(userId="me").execute().get("emailAddress", "")
+    vault.set(vault.GOOGLE_TOKEN, json.dumps({"refresh_token": creds.refresh_token, "scopes": scopes, "email": email}))
+    with _lock:
+        _reset()
+    return {"email": email, "scopes": scopes}
+
+
+def authorize(timeout_seconds: int = 300) -> dict:
+    """Open the Google consent screen in a browser on this computer and store the refresh token. Blocking.
+    Only works where Donna and the browser are on the same machine; on a server use begin() and finish()."""
+    flow = InstalledAppFlow.from_client_config(_config(), SCOPES)
     creds = flow.run_local_server(
         port=0,
         open_browser=True,
@@ -102,14 +128,49 @@ def authorize(timeout_seconds: int = 300) -> dict:
         authorization_prompt_message="",
         success_message="Donna is connected to Google. You can close this tab and return to Donna.",
     )
-    if not creds.refresh_token:
-        raise GoogleAuthError("Google didn't return a refresh token. Remove Donna's access at myaccount.google.com/permissions and try again.")
-    gmail = build("gmail", "v1", credentials=creds, cache_discovery=False)
-    email = gmail.users().getProfile(userId="me").execute().get("emailAddress", "")
-    vault.set(vault.GOOGLE_TOKEN, json.dumps({"refresh_token": creds.refresh_token, "scopes": SCOPES, "email": email}))
-    with _lock:
-        _reset()
-    return {"email": email, "scopes": SCOPES}
+    return _save(creds, SCOPES)
+
+
+def begin() -> dict:
+    """Start a sign-in for a browser on another device: the link to open, and the address the browser lands on."""
+    global _pending
+    flow = Flow.from_client_config(_config(), SCOPES, redirect_uri=LANDING, autogenerate_code_verifier=True)
+    url, state = flow.authorization_url(access_type="offline", prompt="consent")
+    _pending = (time.time(), flow, state)
+    return {"url": url, "lands_on": LANDING.rstrip("/")}
+
+
+def finish(pasted: str) -> dict:
+    """Finish the sign-in begin() started, from the address the browser landed on (or just its code)."""
+    global _pending
+    text = (pasted or "").strip()
+    if not _pending or time.time() - _pending[0] > PENDING_SECONDS:
+        _pending = None
+        raise GoogleAuthError("That sign-in link has expired. Open Google sign-in again and paste the new address.")
+    _, flow, state = _pending
+    query = parse_qs(urlsplit(text).query) if "=" in text else {}
+    if query.get("error"):
+        raise GoogleAuthError("Google says access wasn't allowed. Open Google sign-in again and choose Allow." if query["error"][0] == "access_denied"
+                              else f"Google refused the sign-in ({query['error'][0][:60]}).")
+    code = (query.get("code") or [""])[0] if query else text
+    if not code or " " in code or len(code) > 600:
+        raise GoogleAuthError("That isn't the address Google sent you to. Copy the whole address from the tab that says "
+                              f"it can't be reached: it starts with {LANDING.rstrip('/')} and has code= in it.")
+    if query.get("state") and query["state"][0] != state:
+        raise GoogleAuthError("That address is from an older sign-in. Open Google sign-in again and paste the new address.")
+    os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"   # Google lists what was allowed in its own order; checked below instead
+    try:
+        token = flow.fetch_token(code=code)
+    except Exception as e:  # noqa: BLE001 - a used or mistyped code, or no network
+        raise GoogleAuthError("Google didn't accept that address (each one works once, for a few minutes). "
+                              "Open Google sign-in again and paste the new address.") from e
+    allowed = token.get("scope") or []
+    allowed = set(allowed.split() if isinstance(allowed, str) else allowed)
+    if missing := [s.rsplit("/", 1)[-1] for s in NEEDED if s not in allowed]:
+        raise GoogleAuthError(f"Google sign-in is missing a permission ({', '.join(missing)}). Open Google sign-in again and "
+                              "tick every box on the page that lists what Donna may do.")
+    _pending = None
+    return _save(flow.credentials, [s for s in SCOPES if s in allowed])
 
 
 def credentials() -> Credentials:

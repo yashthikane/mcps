@@ -141,3 +141,55 @@ def test_google_client_file_validation(memory_keyring):
     google_auth.disconnect(forget_client=True)
     assert google_auth.status(max_age=0)["state"] == "not_set_up"
     assert base64  # keep import used
+
+
+def test_google_sign_in_from_another_device(memory_keyring, monkeypatch):
+    """Donna on a server has no browser: the owner opens Google's link on their own device and pastes back the address
+    the browser landed on. The code is tied to this sign-in (state + PKCE) and the saved scopes are what Google allowed."""
+    from urllib.parse import parse_qs, urlsplit
+    import pytest
+    from google_auth_oauthlib.flow import Flow
+    from donna import vault
+    from tools import google_auth
+    with pytest.raises(google_auth.GoogleAuthError, match="Upload credentials.json"):
+        google_auth.begin()
+    google_auth.save_client(json.dumps({"installed": {"client_id": "abc.apps.googleusercontent.com", "client_secret": "s", "project_id": "p"}}))
+    monkeypatch.setattr(google_auth, "_pending", None)
+    with pytest.raises(google_auth.GoogleAuthError, match="expired"):
+        google_auth.finish("http://127.0.0.1:53682/?state=x&code=4/abc")
+
+    start = google_auth.begin()
+    q = {k: v[0] for k, v in parse_qs(urlsplit(start["url"]).query).items()}
+    assert urlsplit(start["url"]).netloc == "accounts.google.com" and start["lands_on"] == "http://127.0.0.1:53682"
+    assert (q["redirect_uri"], q["access_type"], q["prompt"], q["code_challenge_method"]) == ("http://127.0.0.1:53682/", "offline", "consent", "S256")
+    assert set(q["scope"].split()) == set(google_auth.SCOPES) and q["client_id"] == "abc.apps.googleusercontent.com"
+    landed = f"http://127.0.0.1:53682/?state={q['state']}&code=4/0AbCdEf&scope=x"
+
+    for bad, why in (("hello there", "isn't the address"), ("", "isn't the address"),
+                     (f"http://127.0.0.1:53682/?state={q['state']}&error=access_denied", "wasn't allowed"),
+                     ("http://127.0.0.1:53682/?state=someone-elses&code=4/0AbCdEf", "older sign-in")):
+        with pytest.raises(google_auth.GoogleAuthError, match=why):
+            google_auth.finish(bad)
+
+    class Creds:
+        refresh_token = "refresh-1"
+
+    class Gmail:   # users().getProfile().execute()
+        users = getProfile = lambda self, **kw: self
+        execute = lambda self: {"emailAddress": "owner@example.com"}  # noqa: E731
+
+    granted, codes = {"scope": [s for s in google_auth.SCOPES if s != google_auth.DRIVE][:2]}, []
+    monkeypatch.setattr(Flow, "fetch_token", lambda self, **kw: codes.append((kw["code"], self.code_verifier)) or granted)
+    monkeypatch.setattr(Flow, "credentials", property(lambda self: Creds()))
+    monkeypatch.setattr(google_auth, "build", lambda *a, **kw: Gmail())
+    with pytest.raises(google_auth.GoogleAuthError, match=r"missing a permission \(calendar\)"):   # a box left unticked
+        google_auth.finish(landed)
+
+    granted["scope"] = " ".join(reversed([s for s in google_auth.SCOPES if s != google_auth.DRIVE])) + " openid"   # Drive not allowed
+    assert google_auth.finish(landed) == {"email": "owner@example.com", "scopes": [s for s in google_auth.SCOPES if s != google_auth.DRIVE]}
+    assert codes[-1][0] == "4/0AbCdEf" and len(codes[-1][1]) >= 43            # sent with this sign-in's PKCE verifier
+    saved = json.loads(vault.get(vault.GOOGLE_TOKEN))
+    assert saved["refresh_token"] == "refresh-1" and not google_auth.has_scope(google_auth.DRIVE)
+    with pytest.raises(google_auth.GoogleAuthError, match="expired"):         # the address works once
+        google_auth.finish(landed)
+    google_auth.disconnect(forget_client=True)

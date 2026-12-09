@@ -446,7 +446,10 @@ async def test_an_admin_adds_an_existing_team_member_and_picks_between_boards(te
     assert texts("201")[-1].startswith("Add who to Kaveri Clinics?") and "Jyotiraditya Kale" in texts("201")[-1]
     await deliver(mgr_of(team), incoming("Jyotiraditya Kale", sender="201", name="Rohan", mtype="choice"))
     assert boards.role_of(store, team.board["id"], jk["id"]) == "member"
-    assert texts("201")[-1] == "Jyotiraditya Kale is now on Kaveri Clinics as a member."
+    assert texts("201")[-1] == "Jyotiraditya Kale is now on Kaveri Clinics as a member. I've told them on WhatsApp."
+    welcome = texts("203")[-1]   # the new member hears about it from Donna, with what a member can do
+    assert "Rohan Kulkarni added you to the client board *Kaveri Clinics* as member." in welcome and "Send *boards*" in welcome
+    assert "log updates and tick off tasks" in welcome and "add team members" not in welcome
     # on Pulse Fitness he is only a member: no "add" there
     await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
     await deliver(mgr_of(team), incoming("2", sender="201", name="Rohan"))
@@ -454,6 +457,7 @@ async def test_an_admin_adds_an_existing_team_member_and_picks_between_boards(te
 
 
 async def test_an_admin_asks_for_a_meeting_and_the_owner_approves_from_the_phone(team, store):
+    store.set_settings(board_admins_book=False)   # the owner wants to OK every meeting
     day = tomorrow(store)
     boards.set_availability(store, team.rohan, day, [[1140, 1320]])
     boards.set_availability(store, team.sneha, day, [[1200, 1320]])
@@ -476,6 +480,149 @@ async def test_someone_on_no_board_is_told_so(team, store):
     boards.create_member(store, jk["id"])
     await deliver(mgr_of(team), incoming("boards", sender="203", name="JK"))
     assert texts("203")[-1] == "You aren't on any client board yet. Yashraj can add you."
+
+
+# ------------------------------------------------------------------------------ board admins on WhatsApp
+def role(store, team, contact_id, to):
+    p = next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == contact_id)
+    boards.update_person(store, team.board["id"], p["id"], {"role": to})
+
+
+async def test_an_admins_meeting_is_booked_right_away_and_the_owner_is_told(team, store):
+    day = tomorrow(store)
+    boards.set_availability(store, team.rohan, day, [[1140, 1320]])
+    boards.set_availability(store, team.sneha, day, [[1200, 1320]])
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
+    await deliver(mgr_of(team), incoming("📹 Schedule a meeting", sender="201", name="Rohan", mtype="choice"))
+    assert texts("201")[-1].endswith("everyone on Kaveri Clinics is free and book it.")
+    await deliver(mgr_of(team), incoming("tomorrow, 45 min, quote review", sender="201", name="Rohan"))
+    m = boards.meetings(store, board_id=team.board["id"])[0]
+    assert (m["status"], m["start"], m["meet_link"]) == ("booked", "20:00", "https://meet.google.com/abc-defg-hij") and len(team.booked) == 1
+    for number in ("201", "202"):   # everyone on the board gets the link, the admin once
+        assert "Quote review · Kaveri Clinics" in texts(number)[-1] and "Join: https://meet.google.com/abc-defg-hij" in texts(number)[-1]
+    assert sum("Join: https://meet.google.com" in t for t in texts("201")) == 1
+    told = texts("999")[-1]
+    assert "Rohan Kulkarni booked a meeting on Kaveri Clinics" in told and f'Reply "cancel M{m["id"]}" to cancel it.' in told
+
+
+async def test_a_leads_meeting_still_waits_for_the_owner(team, store):
+    role(store, team, team.sneha, "lead")
+    day = tomorrow(store)
+    boards.set_availability(store, team.rohan, day, [[1140, 1320]])
+    boards.set_availability(store, team.sneha, day, [[1200, 1320]])
+    await deliver(mgr_of(team), incoming("boards", sender="202", name="Sneha"))
+    await deliver(mgr_of(team), incoming("📹 Schedule a meeting", sender="202", name="Sneha", mtype="choice"))
+    assert texts("202")[-1].endswith("ask Yashraj to confirm.")
+    await deliver(mgr_of(team), incoming("tomorrow, 30 min, design sync", sender="202", name="Sneha"))
+    m = boards.meetings(store, board_id=team.board["id"])[0]
+    assert m["status"] == "suggested" and team.booked == [] and f"approve M{m['id']}" in texts("999")[-1]
+
+
+async def test_an_admin_adds_a_task_and_a_member_ticks_it_off(team, store, monkeypatch):
+    calls = count_llm_calls(monkeypatch)
+    await deliver(mgr_of(team), incoming("boards", sender="202", name="Sneha"))
+    assert "Add a task" not in texts("202")[-1] and "☑️ Tick off a task" in texts("202")[-1]   # a member ticks off, an admin or lead adds
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
+    await deliver(mgr_of(team), incoming("🆕 Add a task", sender="201", name="Rohan", mtype="choice"))
+    assert texts("201")[-1].startswith("Send the task for Kaveri Clinics in one message.")
+    await deliver(mgr_of(team), incoming("Review Sneha's wireframes on Friday's call", sender="201", name="Rohan"))   # no "for X", no "by <day>"
+    plain = next(i for i in boards.items(store, team.board["id"]) if i["text"].startswith("Review Sneha"))
+    assert (plain["text"], plain["assignee"], plain["due"]) == ("Review Sneha's wireframes on Friday's call", "", "")
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
+    await deliver(mgr_of(team), incoming("🆕 Add a task", sender="201", name="Rohan", mtype="choice"))
+    await deliver(mgr_of(team), incoming("Send the quotation to the client, for Sneha, by tomorrow", sender="201", name="Rohan"))
+    item = next(i for i in boards.items(store, team.board["id"]) if i["text"] == "Send the quotation to the client")
+    assert (item["assignee"], item["due"], item["done"]) == (team.sneha, tomorrow(store), 0)
+    assert texts("201")[-1].startswith("Added to Kaveri Clinics: Send the quotation to the client · for Sneha Patil · due ")
+    await deliver(mgr_of(team), incoming("boards", sender="202", name="Sneha"))
+    await deliver(mgr_of(team), incoming("☑️ Tick off a task", sender="202", name="Sneha", mtype="choice"))
+    assert texts("202")[-1].startswith("Which task on Kaveri Clinics is done?")
+    await deliver(mgr_of(team), incoming("Send the quotation to the client", sender="202", name="Sneha", mtype="choice"))
+    assert next(i for i in boards.items(store, team.board["id"]) if i["id"] == item["id"])["done"]
+    assert texts("202")[-1] == "Done: Send the quotation to the client (Kaveri Clinics)." and calls == []
+
+
+async def test_an_admin_asks_the_team_and_gets_each_answer(team, store, monkeypatch):
+    calls = count_llm_calls(monkeypatch)
+    day = tomorrow(store)
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
+    await deliver(mgr_of(team), incoming("📣 Ask the team when they're free", sender="201", name="Rohan", mtype="choice"))
+    assert texts("201")[-1].startswith("Asked Sneha Patil when they're free tomorrow") and "I'll send you each answer." in texts("201")[-1]
+    assert boards.availability(store, team.sneha, day)["asked_at"] and not boards.availability(store, team.rohan, day)  # not himself
+    await deliver(mgr_of(team), incoming("7 to 9 pm", sender="202", name="Sneha"))
+    assert await team.tell_admins() == []   # an answer rests a little first: a poll arrives one tick at a time
+    monkeypatch.setattr(team_loop, "TOLD_AFTER", 0)
+    assert await team.tell_admins() == ["Sneha Patil → Rohan Kulkarni"]
+    assert texts("201")[-1].endswith(f"🕒 Sneha Patil is free on {boards.day_label(day)}: 7 pm – 9 pm (Kaveri Clinics)")
+    assert await team.tell_admins() == []   # once
+    await deliver(mgr_of(team), incoming("8 to 9 pm", sender="202", name="Sneha"))   # she changes it: he hears again
+    assert await team.tell_admins() == ["Sneha Patil → Rohan Kulkarni"] and "8 pm – 9 pm" in texts("201")[-1]
+    before = len(FakeChannel.sent)
+    boards.set_availability(store, team.rohan, day, [[1140, 1320]])                  # the admin's own answer goes to nobody
+    assert await team.tell_admins() == [] and len(FakeChannel.sent) == before
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))      # and a second ask doesn't bother her again
+    await deliver(mgr_of(team), incoming("📣 Ask the team when they're free", sender="201", name="Rohan", mtype="choice"))
+    assert texts("201")[-1] == "Already answered: Sneha Patil." and calls == []
+
+
+async def test_an_admin_sets_the_boards_evening_ask(team, store):
+    tz = boards.tz_of(store.settings())
+    at = lambda h, m: datetime(2026, 12, 9, h, m, tzinfo=tz)  # noqa: E731
+    await deliver(mgr_of(team), incoming("boards", sender="202", name="Sneha"))
+    assert "Ask them every evening" not in texts("202")[-1] and "Ask the team" not in texts("202")[-1]   # only an admin
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
+    await deliver(mgr_of(team), incoming("🌙 Ask them every evening", sender="201", name="Rohan", mtype="choice"))
+    assert "At what time should I ask everyone on Kaveri Clinics" in texts("201")[-1]
+    await deliver(mgr_of(team), incoming("10 pm", sender="201", name="Rohan"))
+    b = boards.get(store, team.board["id"])
+    assert (b["ask_time"], b["ask_by"]) == ("22:00", "Rohan Kulkarni") and "at 10 pm" in texts("201")[-1]
+    assert "Rohan Kulkarni set Kaveri Clinics's evening ask to 10 pm" in texts("999")[-1]       # the owner hears about it
+    assert await team.run_boards(at(21, 59)) == []
+    assert await team.run_boards(at(22, 3)) == ["asked Kaveri Clinics: Rohan Kulkarni, Sneha Patil"]   # the daily loop itself is off
+    assert boards.availability(store, team.sneha, "2026-12-10")["asked_at"]
+    assert await team.run_boards(at(22, 4)) == []                                               # once an evening
+    store.set_settings(messaging_enabled=False)                                                 # "Donna off": nothing goes out
+    before = len(FakeChannel.sent)
+    assert await team.run_boards(datetime(2026, 12, 10, 22, 3, tzinfo=tz)) == [] and len(FakeChannel.sent) == before
+    store.set_settings(messaging_enabled=True)
+    await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
+    await deliver(mgr_of(team), incoming("🌙 Ask them every evening", sender="201", name="Rohan", mtype="choice"))
+    assert "It is set to 10 pm now." in texts("201")[-1]
+    await deliver(mgr_of(team), incoming("off", sender="201", name="Rohan"))
+    assert boards.get(store, team.board["id"])["ask_time"] == "" and texts("201")[-1] == "I've stopped the evening ask for Kaveri Clinics."
+    with pytest.raises(boards.BoardError):
+        boards.update(store, team.board["id"], {"ask_time": "25:00"})
+
+
+async def test_the_owner_adds_someone_and_donna_welcomes_them(team, store):
+    jk = contact(store, name="Jyotiraditya Kale", sender="203")
+    boards.create_member(store, jk["id"], "jk@example.com")
+    assert (await team.invite(team.board["id"], jk["id"]))["message"] == "They aren't on this board."
+    boards.add_team_person(store, team.board["id"], jk["id"], "admin")
+    assert next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == jk["id"])["invited_at"] is None
+    assert await team.invite(team.board["id"], jk["id"]) == {"ok": True, "message": "Told Jyotiraditya Kale on WhatsApp."}
+    said = texts("203")[-1]
+    assert said.startswith("Hello Jyotiraditya Kale! I'm Donna, Yashraj's personal AI assistant.")   # her first message to him
+    assert "Hi Jyotiraditya, Yashraj added you to the client board *Kaveri Clinics* as board admin. Send *boards* here any time" in said
+    assert "ask them for their schedule, ask for a meeting and add team members." in said
+    assert next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == jk["id"])["invited_at"]
+    contacts.update(store, jk["id"], {"paused": True})
+    res = await team.invite(team.board["id"], jk["id"])
+    assert not res["ok"] and "can't be messaged" in res["message"]
+    # from chat: adding with invite=true tells them, and the evening ask is one field of the board
+    from tools import board_tools
+    monkeypatch_service = team_loop.service
+    team_loop.service = team
+    try:
+        out = await board_tools.add_board_person("kaveri", "sneha", kind="team", role="lead", invite=True)
+        assert out == "Sneha Patil is now team lead on Kaveri Clinics. Told Sneha Patil on WhatsApp."
+        assert "added you to the client board *Kaveri Clinics* as team lead" in texts("202")[-1]
+        assert (await board_tools.update_board("kaveri", daily_ask="21:30")).startswith("Updated Kaveri Clinics: daily ask.")
+        assert boards.get(store, team.board["id"])["ask_time"] == "21:30"
+        await board_tools.update_board("kaveri", daily_ask="off")
+        assert boards.get(store, team.board["id"])["ask_time"] == ""
+    finally:
+        team_loop.service = monkeypatch_service
 
 
 # ------------------------------------------------------------------------------ the clock
@@ -543,6 +690,15 @@ def test_boards_and_team_api(tmp_path, monkeypatch):
 
         people = c.post(f"/api/v1/boards/{bid}/people", json={"contact_id": rohan["contact_id"], "role": "admin"}).json()
         assert people[0]["role_label"] == "Board admin"
+        # no WhatsApp is connected here: adding with "tell them" still adds, and the welcome reports why it didn't go
+        assert people[0]["invited_at"] is None and c.post(f"/api/v1/boards/{bid}/people/{people[0]['id']}/invite").status_code == 400
+        assert c.post(f"/api/v1/boards/{bid}/people/999/invite").status_code == 404
+        asked = c.patch(f"/api/v1/boards/{bid}", json={"ask_time": "22:00"}).json()
+        assert (asked["ask_time"], asked["ask_by"]) == ("22:00", "You")
+        assert c.patch(f"/api/v1/boards/{bid}", json={"ask_time": "10 pm"}).status_code == 400
+        now = c.post(f"/api/v1/boards/{bid}/ask").json()
+        assert now["asked"] == [] and len(now["skipped"]) == 1 and c.post("/api/v1/boards/nope/ask").status_code == 400
+        assert c.patch(f"/api/v1/boards/{bid}", json={"ask_time": ""}).json()["ask_time"] == ""
         assert c.post(f"/api/v1/boards/{bid}/people", json={"contact_id": rohan["contact_id"]}).status_code == 400
         people = c.post(f"/api/v1/boards/{bid}/people", json={"name": "Dr. Meera Joshi", "email": "meera@example.com", "role": "Client owner"}).json()
         assert [p["kind"] for p in people] == ["team", "client"]
@@ -643,7 +799,8 @@ async def test_donna_runs_a_board_from_chat(team, store, monkeypatch):
         "Added Asha Rao (Founder) to Brewline as a client contact."
     assert await tool("add_board_person")("brewline", "asha rao", role="CEO") == "Updated Asha Rao on Brewline."
     assert (await tool("add_board_person")("brewline", "Nobody Here", kind="team")).startswith("Error: no team member")
-    assert await tool("add_board_person")("brewline", "rohan", kind="team", role="lead") == "Added Rohan Kulkarni to Brewline as team lead."
+    assert await tool("add_board_person")("brewline", "rohan", kind="team", role="lead") == \
+        "Added Rohan Kulkarni to Brewline as team lead. They haven't been told on WhatsApp (invite=true does that)."
     assert await tool("add_board_person")("brewline", "rohan", kind="team", role="admin") == "Rohan Kulkarni is now board admin on Brewline."
     assert (await tool("add_board_person")("brewline", "rohan", kind="team", role="boss")).startswith("Error: Role must be")
     people = {p["name"]: p for p in boards.people(store, b["id"])}

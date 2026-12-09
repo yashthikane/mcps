@@ -114,6 +114,8 @@ def test_scheduling_an_auto_task_needs_approval():
     assert agent.needs_approval(sched, {"permission_mode": "auto"})
     assert not agent.needs_approval(sched, {"permission_mode": "manual"})
     assert not agent.needs_approval(sched, {})
+    add = Tool("add_board_person", "add_board_person", "donna", "boards", "", {}, False, True)   # invite=true sends a WhatsApp message
+    assert agent.needs_approval(add, {"invite": True}) and not agent.needs_approval(add, {}) and not agent.needs_approval(add, {"invite": False})
 
 
 async def test_cancel_stops_streaming(store, hub, fake_llm):

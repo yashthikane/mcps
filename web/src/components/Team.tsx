@@ -10,6 +10,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MESSAGE_LABEL: Record<string, string> = {
   checkin: "Evening check-in", nudge: "Reminder to answer", thanks: "After they answer", brief: "Morning brief", rsvp: "“Can you join?”",
   reason: "Asking for the reason", reminder: "Before a meeting", booked: "A meeting was booked", debrief: "After a meeting",
+  welcome: "Welcome to a board", passed_on: "An answer, sent to the board admin",
 };
 const jobText = (m: TeamMember) => m.job_hours.start && m.job_hours.end
   ? `job ${(m.job_hours.days ?? []).length === 5 && (m.job_hours.days ?? []).every((d) => d < 5) ? "Mon to Fri" : (m.job_hours.days ?? []).map((d) => DAYS[d]).join(", ")}, ${clock(toMin(m.job_hours.start))} to ${clock(toMin(m.job_hours.end))}`
@@ -265,7 +266,8 @@ function LoopDialog({ t, onClose }: { t: TeamOverview; onClose: () => void }) {
     setErr(null);
     try {
       await api.saveSettings({ team_checkin_time: s.team_checkin_time, team_nudge_time: s.team_nudge_time, team_plan_time: s.team_plan_time,
-        team_brief_time: s.team_brief_time, team_days: s.team_days, team_reminder_minutes: s.team_reminder_minutes, board_ai_suggestions: s.board_ai_suggestions });
+        team_brief_time: s.team_brief_time, team_days: s.team_days, team_reminder_minutes: s.team_reminder_minutes, board_ai_suggestions: s.board_ai_suggestions,
+        board_admins_book: s.board_admins_book });
       await api.saveTeamMessages(msgs);
       toast("Saved.");
       onClose();
@@ -301,6 +303,9 @@ function LoopDialog({ t, onClose }: { t: TeamOverview; onClose: () => void }) {
             <div className="srow tight"><div className="grow"><b>AI suggestions</b><span>“Refresh” on a board may use one model call.</span></div>
               <Switch checked={s.board_ai_suggestions} label="AI suggestions" onChange={(v) => setS({ ...s, board_ai_suggestions: v })} /></div>
           </div>
+          <div className="srow"><div className="grow"><b>Board admins book meetings</b>
+            <span>A board admin's meeting from WhatsApp is booked right away with the team, and you are told. Off: it waits for your OK.</span></div>
+            <Switch checked={s.board_admins_book} label="Board admins book meetings" onChange={(v) => setS({ ...s, board_admins_book: v })} /></div>
           <div className="field"><label htmlFor="lp-msg">Messages</label>
             <select className="select" id="lp-which" aria-label="Which message" value={which} onChange={(e) => setWhich(e.target.value)}>
               {Object.keys(t.messages).map((k) => <option key={k} value={k}>{MESSAGE_LABEL[k] ?? k}</option>)}</select>

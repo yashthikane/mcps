@@ -42,8 +42,16 @@ ROLES = {"admin": "Board admin", "lead": "Team lead", "poc": "Point of contact",
 # What a team role may do with a board from WhatsApp (the owner may do everything, from the app).
 CAN = {
     "status": set(ROLES), "recent": set(ROLES), "upcoming": set(ROLES), "log": set(ROLES), "members": set(ROLES),
+    "task_done": set(ROLES), "add_task": {"admin", "lead"},
     "availability": {"admin", "lead"}, "schedule": {"admin", "lead", "poc"}, "add_member": {"admin"},
+    "ask": {"admin"},        # ask the board's team now when they are free
+    "daily_ask": {"admin"},  # set the time Donna asks them every evening
+    "book": {"admin"},       # their meeting is booked straight away (setting board_admins_book); others wait for the owner
 }
+# What a role can do, in words, for the welcome message.
+CAN_WORDS = [("status", "see the status and progress"), ("log", "log updates"), ("task_done", "tick off tasks"), ("add_task", "add tasks"),
+             ("availability", "see when the team is free"), ("ask", "ask them for their schedule"), ("schedule", "ask for a meeting"),
+             ("add_member", "add team members")]
 DAY_START, DAY_END = 8 * 60, 23 * 60   # the hours a meeting may be placed in, as minutes of the day
 
 
@@ -437,6 +445,11 @@ def update(store, board_id: str, patch: dict, author: str = "") -> dict:
         sets.append("props=?"); vals.append(json.dumps(_props(patch["props"])))
     if patch.get("archived") is not None:
         sets.append("archived=?"); vals.append(1 if patch["archived"] else 0)
+    if patch.get("ask_time") is not None:   # the board's own nightly "when are you free tomorrow?" ('' = off)
+        at = str(patch["ask_time"]).strip()
+        if at and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at):
+            raise BoardError("Give the time as HH:MM, for example 22:00.")
+        sets += ["ask_time=?", "ask_by=?"]; vals += [at, (author or "You") if at else ""]
     if patch.get("cover") is not None and (patch["cover"] == "" or (patch["cover"].startswith("builtin:") and patch["cover"][8:] in COVERS)):
         _drop_image(b["cover"])
         sets.append("cover=?"); vals.append(patch["cover"])
@@ -519,6 +532,21 @@ def people(store, board_id: str) -> list[dict]:
 def role_of(store, board_id: str, contact_id: str) -> str | None:
     r = store.row("SELECT role FROM board_people WHERE board_id=? AND contact_id=?", (board_id, contact_id))
     return r["role"] if r else None
+
+
+def admins(store, board_id: str) -> list[str]:
+    """Contact ids of the board's admins."""
+    return [r["contact_id"] for r in store.rows("SELECT contact_id FROM board_people WHERE board_id=? AND kind='team' AND role='admin'", (board_id,))]
+
+
+def can_words(role: str) -> str:
+    """"see the status and progress, log updates and tick off tasks", for a role."""
+    words = [w for key, w in CAN_WORDS if role in CAN[key]]
+    return ", ".join(words[:-1]) + (" and " if len(words) > 1 else "") + words[-1]
+
+
+def mark_invited(store, board_id: str, contact_id: str) -> None:
+    store.execute("UPDATE board_people SET invited_at=? WHERE board_id=? AND contact_id=?", (time.time(), board_id, contact_id))
 
 
 def boards_of(store, contact_id: str) -> list[dict]:

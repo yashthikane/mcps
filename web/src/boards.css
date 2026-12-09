@@ -456,6 +456,10 @@ input.bb-time:focus{outline:none;border-color:var(--bb-v)}
 .bb-pc.add{justify-content:center;gap:8px;min-height:236px;padding:14px;border-style:dashed;border-color:var(--bb-line2);background:none;color:var(--donna-text-secondary);cursor:pointer}
 .bb-pc.add:hover{color:var(--donna-text-primary);border-color:var(--bb-v)}
 .bb-row{display:grid;grid-template-columns:1.2fr 1.4fr 1fr 1fr auto;gap:8px}
+.bb-askrow{display:grid;grid-template-columns:auto 124px minmax(0,1fr) auto;gap:12px;align-items:center}
+.bb-askrow .meta{line-height:1.4}
+.bb-pwel{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;margin-top:4px;padding:6px 6px 6px 12px;border:1px solid var(--donna-border);border-radius:12px;font-size:12.5px}
+.bb-pwel .bb-ic{min-width:0;color:var(--donna-text-secondary)}
 
 /* dialogs */
 dialog.bb-prof{width:min(400px,calc(100vw - 32px));padding:0;overflow:hidden auto}
@@ -522,6 +526,8 @@ button.bb-pt:hover .b-av{transform:scale(1.08)}
   .bb-srow{grid-template-columns:104px minmax(0,1fr)}
   .bb-marks{left:116px}
   .bb-row{grid-template-columns:1fr 1fr}
+  .bb-askrow{grid-template-columns:auto minmax(0,1fr) auto}
+  .bb-askrow .meta{grid-column:1 / -1;grid-row:2}
   .bb-task{grid-template-columns:20px minmax(0,1fr) 84px 26px}
   .bb-task .bb-asg{display:none}
   .bb-th{flex-wrap:wrap}

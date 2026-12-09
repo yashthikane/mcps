@@ -1510,6 +1510,7 @@ class SettingsIn(BaseModel):
     team_days: list[int] | None = None
     team_reminder_minutes: int | None = None
     board_ai_suggestions: bool | None = None
+    board_admins_book: bool | None = None
 
 
 def _check_team_settings(values: dict) -> None:

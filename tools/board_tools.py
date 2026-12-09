@@ -120,11 +120,12 @@ async def create_board(name: str, template: str = "freelance", tagline: str = ""
 @mcp.tool()
 async def update_board(board: str, name: str = "", tagline: str = "", stage: str = "", summary: str = "", about: str = "",
                        offer: str = "", context: str = "", industry: str = "", location: str = "", website: str = "",
-                       since: str = "", value: str = "") -> str:
+                       since: str = "", value: str = "", daily_ask: str = "") -> str:
     """Change a client board. board: its name. Pass only what changes; each value replaces the old one ("-" empties
     it). stage: one of the board's stages, or "next". summary: where things stand now. about / offer / context:
     the client brief (to add a line instead of replacing, use note_about_client). industry, location, website,
-    since (client since), value (proposed value): short facts."""
+    since (client since), value (proposed value): short facts. daily_ask: HH:MM, the time Donna asks this board's
+    team every evening when they are free the next day ("off" stops it)."""
     svc = _svc()
     if not svc:
         return NOT_READY
@@ -144,12 +145,14 @@ async def update_board(board: str, name: str = "", tagline: str = "", stage: str
                 patch["stage"] = b["stages"][at + 1]
             else:
                 patch["stage"] = next((s for s in b["stages"] if s.lower() == want), stage.strip())
+        if daily_ask.strip():
+            patch["ask_time"] = "" if daily_ask.strip().lower() in ("off", *CLEAR) else daily_ask.strip()
         if not patch:
             return "Error: say what to change."
-        new = boards.update(store, b["id"], patch, author="Donna")
+        new = boards.update(store, b["id"], patch, author="You" if "ask_time" in patch else "Donna")
     except boards.BoardError as e:
         return f"Error: {e}"
-    changed = [k for k in patch if k != "props"] + [k for k, v in facts.items() if v.strip()]
+    changed = [k.replace("ask_time", "daily ask") for k in patch if k != "props"] + [k for k, v in facts.items() if v.strip()]
     return f"Updated {new['name']}: {', '.join(changed)}." + (f" Stage is now {new['stage']}." if "stage" in patch else "")
 
 
@@ -274,11 +277,13 @@ async def update_board_task(board: str, task: str, status: str = "", text: str =
 
 
 @mcp.tool()
-async def add_board_person(board: str, name: str, kind: str = "client", role: str = "", email: str = "", phone: str = "") -> str:
+async def add_board_person(board: str, name: str, kind: str = "client", role: str = "", email: str = "", phone: str = "",
+                           invite: bool = False) -> str:
     """Put someone on a client board, or change their role there. board: its name. name: the person.
     kind: "client" (someone from the client: only stored, and emailed meeting invites) or "team" (one of your team
     members, by name; they then see this board on WhatsApp). role: for team admin, lead, poc or member (default);
-    for a client any words, e.g. "Founder". email, phone: for a client person."""
+    for a client any words, e.g. "Founder". email, phone: for a client person. invite: true also tells a team
+    member on WhatsApp that they are on the board and what they can do there."""
     svc = _svc()
     if not svc:
         return NOT_READY
@@ -292,9 +297,11 @@ async def add_board_person(board: str, name: str, kind: str = "client", role: st
             already = next((p for p in on_board if p["contact_id"] == m["contact_id"]), None)
             if already:
                 boards.update_person(store, b["id"], already["id"], {"role": role})
-                return f"{m['name']} is now {boards.ROLES[role].lower()} on {b['name']}."
+                told = " " + (await svc.invite(b["id"], m["contact_id"]))["message"] if invite else ""
+                return f"{m['name']} is now {boards.ROLES[role].lower()} on {b['name']}.{told}"
             boards.add_team_person(store, b["id"], m["contact_id"], role, by="Donna")
-            return f"Added {m['name']} to {b['name']} as {boards.ROLES[role].lower()}."
+            told = (await svc.invite(b["id"], m["contact_id"]))["message"] if invite else "They haven't been told on WhatsApp (invite=true does that)."
+            return f"Added {m['name']} to {b['name']} as {boards.ROLES[role].lower()}. {told}"
         if kind != "client":
             return "Error: kind must be client or team."
         already = next((p for p in on_board if p["name"].lower() == " ".join(name.lower().split())), None)

@@ -99,6 +99,7 @@ DEFAULT_SETTINGS = {
     "team_days": [0, 1, 2, 3, 4, 5, 6],  # evenings on which Donna asks about the next day (Mon=0)
     "team_reminder_minutes": 15,
     "board_ai_suggestions": True,     # one model call per active board each night
+    "board_admins_book": True,        # a board admin's meeting (asked for on WhatsApp) is booked without waiting for you
     "board_messages": {},             # your wording for the loop's messages (defaults: team_loop.MESSAGES)
 }
 

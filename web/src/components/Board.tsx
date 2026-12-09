@@ -768,7 +768,32 @@ function People({ b, whos, clients, rowOf, act, onAdd, onProfile }: {
 }) {
   const [c, setC] = useState({ name: "", email: "", phone: "", role: "Client owner" });
   const open = (key: string) => b.items.filter((i) => !i.done && i.assignee === key).length;
+  const toast = useToast();
+  const [at, setAt] = useState(b.ask_time || "22:00");
+  useEffect(() => { if (b.ask_time) setAt(b.ask_time); }, [b.ask_time]);
+  const admins = whos.filter((w) => w.person?.role === "admin").map((w) => firstName(w.name));
+  const team = whos.filter((w) => w.person).length;
+  const setAsk = (time: string) => act(() => api.updateBoard(b.id, { ask_time: time }),
+    time ? `Donna will ask this board's team every evening at ${clock(toMin(time))}.` : "Evening ask switched off.");
+  const askNow = () => act(async () => {
+    const r = await api.askBoard(b.id);
+    toast([r.asked.length ? `Asked ${r.asked.join(", ")}.` : "", r.answered.length ? `Already answered: ${r.answered.join(", ")}.` : "",
+      r.skipped.length ? `Couldn't reach ${r.skipped.join(", ")}.` : ""].filter(Boolean).join(" ") || "Nobody to ask on this board yet.");
+  });
   return (<>
+    <div className="bb-t bb-s12 bb-ask">
+      <div className="bb-th"><h3><Icon name="clock" size={15} />Evening ask</h3>
+        <span className="meta">On WhatsApp, Donna asks this board's team when they are free the next day</span></div>
+      <div className="bb-askrow">
+        <Switch checked={!!b.ask_time} label="Ask this board's team every evening" disabled={team === 0} onChange={(v) => setAsk(v ? at : "")} />
+        <input className="input" type="time" aria-label="Time of the evening ask" value={at} disabled={team === 0}
+          onChange={(e) => setAt(e.target.value)} onBlur={() => { if (b.ask_time && at && at !== b.ask_time) setAsk(at); }} />
+        <span className="meta">{team === 0 ? "Add a team member first."
+          : `${b.ask_time ? `Every evening at ${clock(toMin(b.ask_time))}${b.ask_by && b.ask_by !== "You" ? `, set by ${b.ask_by}` : ""}. ` : "Off. "}${
+            admins.length ? `Each answer also goes to ${admins.join(" and ")} (board admin).` : "Make someone board admin and each answer goes to them too."}`}</span>
+        <button className="btn btn-secondary" disabled={team === 0} onClick={askNow}><Icon name="whatsapp" />Ask now</button>
+      </div>
+    </div>
     <div className="bb-pgrid">
       {whos.map((w) => {
         const [st, txt] = w.key === OWNER ? ["own", "Your board"] : freeNow(rowOf(w.key)), n = open(w.key);
@@ -819,6 +844,7 @@ function Profile({ b, client, who, row, live, span, act, onClose }: {
   const theirs = w ? live.filter((t) => (t.deliver_contact_id ?? OWNER) === w.key) : [];
   const freeMin = row?.answered ? row.slots.reduce((n, [s, e]) => n + e - s, 0) : null;
   const leave = (id: number) => act(() => api.removeBoardPerson(b.id, id), `${name} is off this board.`).then(onClose);
+  const toast = useToast();
   return (
     <Dialog open onClose={onClose} labelledBy="pf-name" className="task-dlg bb-prof">
       <div className="bb-pband" style={tint(colour)}><button className="btn btn-secondary btn-icon btn-sm" onClick={onClose} aria-label="Close"><Icon name="x" size={14} /></button></div>
@@ -845,6 +871,16 @@ function Profile({ b, client, who, row, live, span, act, onClose }: {
             {theirs.map((t) => <div key={t.id}><span className="bb-ic"><Icon name={t.type === "ai_task" ? "spark" : "clock"} size={13} />{t.title}</span><span className="meta">{describeRule(t)}</span></div>)}
             {mine.length + theirs.length === 0 && <div><span className="meta">Nothing open.</span></div>}
           </div>
+          {w!.person && (
+            <div className="bb-pwel">
+              <span className="bb-ic"><Icon name="whatsapp" size={14} />{w!.person.invited_at
+                ? `Welcomed on WhatsApp · ${new Date(w!.person.invited_at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+                : w!.person.reachable ? "Not told about this board yet" : "Can't be messaged on WhatsApp"}</span>
+              <button className="btn btn-secondary btn-sm" disabled={!w!.person.reachable}
+                onClick={() => act(async () => { toast((await api.inviteBoardPerson(b.id, w!.person!.id)).message); })}>
+                {w!.person.invited_at ? "Send again" : "Send welcome"}</button>
+            </div>
+          )}
           {w!.person && (
             <div className="bb-pact">
               <select className="select" aria-label="Role on this board" value={w!.person.role} onChange={(e) => act(() => api.updateBoardPerson(b.id, w!.person!.id, { role: e.target.value }))}>
@@ -933,6 +969,10 @@ function PictureSheet({ b, act, onClose }: { b: BoardFull; act: Act; onClose: ()
 function AddMember({ b, act, onClose, onTeam }: { b: BoardFull; act: Act; onClose: () => void; onTeam: () => void }) {
   const [who, setWho] = useState(b.team[0]?.contact_id ?? "");
   const [role, setRole] = useState("member");
+  const [tell, setTell] = useState(true);
+  const toast = useToast();
+  const picked = b.team.find((m) => m.contact_id === who);
+  const can = !!picked?.reachable, name = picked ? firstName(picked.name) : "them";
   return (
     <Dialog open onClose={onClose} labelledBy="am-title" className="task-dlg">
       <div className="dlg">
@@ -950,15 +990,23 @@ function AddMember({ b, act, onClose, onTeam }: { b: BoardFull; act: Act; onClos
             <div className="field"><label htmlFor="am-role">Role on this board</label>
               <select className="select" id="am-role" value={role} onChange={(e) => setRole(e.target.value)}>
                 {Object.entries(b.roles).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-              <span className="help">On WhatsApp, a board admin can also schedule meetings and add team members; a team lead and a point of contact can ask for
-                meetings; everyone can read the status and log updates.</span></div>
+              <span className="help">On WhatsApp everyone can read the status, log updates and tick off tasks. A team lead also adds tasks and sees when
+                the team is free; a lead and a point of contact can ask for a meeting. A board admin also books meetings, adds team members, asks the
+                team for their schedule and gets every answer.</span></div>
+            <div className="srow"><div className="grow"><b>Tell {name} on WhatsApp</b>
+              <span>{can ? "Donna sends a welcome: the board, their role and what they can do there." : `Donna can't message ${name}: no WhatsApp number, or switched off in Contacts.`}</span></div>
+              <Switch checked={tell && can} disabled={!can} label="Tell them on WhatsApp" onChange={setTell} /></div>
           </>)}
         </div>
         <div className="dlg-foot">
           <button className="linkbtn" onClick={() => { onClose(); onTeam(); }}>Create a team member in Team</button>
           <span className="grow" />
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!who} onClick={() => act(() => api.addBoardPerson(b.id, { contact_id: who, role }), "Added to the board.").then(onClose)}>Add to board</button>
+          <button className="btn btn-primary" disabled={!who} onClick={() => act(async () => {
+            const people = await api.addBoardPerson(b.id, { contact_id: who, role, invite: tell && can });
+            const told = people.find((p) => p.contact_id === who)?.invited_at;
+            toast(!(tell && can) ? "Added to the board." : told ? `Added, and Donna told ${name} on WhatsApp.` : `Added, but the WhatsApp message to ${name} didn't go out.`);
+          }).then(onClose)}>{tell && can ? "Add and tell them" : "Add to board"}</button>
         </div>
       </div>
     </Dialog>

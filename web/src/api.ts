@@ -127,6 +127,7 @@ export interface Settings {
   team_days: number[];
   team_reminder_minutes: number;
   board_ai_suggestions: boolean;
+  board_admins_book: boolean;
 }
 
 /* ------------------------------------------------------------------ availability (your status) */
@@ -463,6 +464,7 @@ export interface BoardMeeting {
 export interface BoardPerson {
   id: number; kind: "team" | "client"; contact_id: string | null; name: string; email: string; phone: string; role: string; role_label: string;
   title?: string; reachable?: boolean;
+  invited_at?: number | null;   // when Donna told this team member about the board on WhatsApp
 }
 export interface BoardEntry { id: number; kind: "update" | "meeting" | "decision" | "stage" | "note"; text: string; author: string; source: string; at: number }
 /** A task on a board. assignee: "" nobody, "owner" you, or a team member's contact id. due: YYYY-MM-DD or "". */
@@ -472,6 +474,7 @@ export interface Board {
   id: string; name: string; tagline: string; template: string; stages: string[]; stage: string; stage_since: number | null;
   cover: string; icon: string; props: Record<string, string>; summary: string; archived: boolean; created_at: number; updated_at: number;
   about: string; offer: string; context: string;   // the client brief: who they are, what we offer them, context to remember
+  ask_time: string; ask_by: string;                 // "HH:MM": Donna asks this board's team each evening when they are free ("" = off)
 }
 export interface BoardCard extends Board { people: number; open_items: number; next_meeting: BoardMeeting | null; last_entry: { text: string; at: number } | null }
 export interface BoardFull extends Board {
@@ -485,7 +488,7 @@ export interface BoardsHome {
 export interface TeamOverview {
   day: string; label: string; today: string; team: TeamDay[]; meetings: BoardMeeting[]; waiting: BoardMeeting[]; runs: Record<string, number>;
   window: Slot; candidates: { id: string; name: string }[];
-  settings: Pick<Settings, "team_loop_enabled" | "team_checkin_time" | "team_nudge_time" | "team_plan_time" | "team_brief_time" | "team_days" | "team_reminder_minutes" | "board_ai_suggestions">;
+  settings: Pick<Settings, "team_loop_enabled" | "team_checkin_time" | "team_nudge_time" | "team_plan_time" | "team_brief_time" | "team_days" | "team_reminder_minutes" | "board_ai_suggestions" | "board_admins_book">;
   messages: Record<string, { default: string; text: string }>;
 }
 export interface MeetingResult { ok: boolean; message: string; meeting: BoardMeeting | null }
@@ -522,7 +525,7 @@ export const api = {
   boards: () => request<BoardsHome>("GET", "/boards"),
   board: (id: string) => request<BoardFull>("GET", `/boards/${id}`),
   createBoard: (body: { name: string; template: string; tagline?: string; cover?: string }) => request<Board>("POST", "/boards", body),
-  updateBoard: (id: string, patch: Partial<Pick<Board, "name" | "tagline" | "summary" | "about" | "offer" | "context" | "stage" | "props" | "cover" | "icon" | "archived">>) =>
+  updateBoard: (id: string, patch: Partial<Pick<Board, "name" | "tagline" | "summary" | "about" | "offer" | "context" | "stage" | "props" | "cover" | "icon" | "archived" | "ask_time">>) =>
     request<Board>("PATCH", `/boards/${id}`, patch),
   deleteBoard: (id: string) => request<{ ok: boolean }>("DELETE", `/boards/${id}`),
   boardImage: (id: string, slot: "cover" | "icon", file: File) => {
@@ -530,8 +533,10 @@ export const api = {
     fd.append("file", file);
     return request<Board>("POST", `/boards/${id}/image/${slot}`, fd);
   },
-  addBoardPerson: (id: string, body: { contact_id?: string; role?: string; name?: string; email?: string; phone?: string }) =>
+  addBoardPerson: (id: string, body: { contact_id?: string; role?: string; name?: string; email?: string; phone?: string; invite?: boolean }) =>
     request<BoardPerson[]>("POST", `/boards/${id}/people`, body),
+  inviteBoardPerson: (id: string, pid: number) => request<{ ok: boolean; message: string }>("POST", `/boards/${id}/people/${pid}/invite`),
+  askBoard: (id: string) => request<{ day: string; asked: string[]; skipped: string[]; answered: string[] }>("POST", `/boards/${id}/ask`),
   updateBoardPerson: (id: string, pid: number, body: { role?: string; name?: string; email?: string; phone?: string }) =>
     request<BoardPerson[]>("PATCH", `/boards/${id}/people/${pid}`, body),
   removeBoardPerson: (id: string, pid: number) => request<BoardPerson[]>("DELETE", `/boards/${id}/people/${pid}`),

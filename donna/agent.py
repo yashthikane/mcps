@@ -60,8 +60,11 @@ MODES = ("plan", "manual", "auto")
 
 def needs_approval(tool: Tool, args: dict) -> bool:
     """Approval-gated in manual mode. Scheduling an auto-mode task is gated too: it hands future,
-    unattended runs permission to act, so the user must agree to that once, when it's created."""
+    unattended runs permission to act, so the user must agree to that once, when it's created. So is adding
+    someone to a board with invite=true, because that sends them a WhatsApp message."""
     if tool.confirm:
+        return True
+    if tool.name == "add_board_person" and str(args.get("invite", "")).lower() in ("true", "1", "yes"):
         return True
     return tool.name in ("schedule_task",) and str(args.get("permission_mode", "")).lower() == "auto"
 

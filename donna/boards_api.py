@@ -63,7 +63,8 @@ def team(request: Request, day: str = ""):
     out["candidates"] = [{"id": c["id"], "name": c["display_name"]} for c in contacts.list_all(store)
                          if not c["is_owner"] and not c["discovered"] and c["id"] not in member_ids]
     out["settings"] = {k: settings.get(k) for k in ("team_loop_enabled", "team_checkin_time", "team_nudge_time", "team_plan_time",
-                                                    "team_brief_time", "team_days", "team_reminder_minutes", "board_ai_suggestions")}
+                                                    "team_brief_time", "team_days", "team_reminder_minutes", "board_ai_suggestions",
+                                                    "board_admins_book")}
     out["messages"] = {k: {"default": v, "text": (settings.get("board_messages") or {}).get(k) or v} for k, v in team_loop.MESSAGES.items()}
     out["waiting"] = boards.meetings(store, start_day=out["today"], statuses=("suggested",))
     return out
@@ -193,6 +194,7 @@ class BoardPatch(BaseModel):
     cover: str | None = None
     icon: str | None = None
     archived: bool | None = None
+    ask_time: str | None = None    # 'HH:MM': the board's own evening "when are you free tomorrow?"; '' switches it off
 
 
 @router.get("/boards")
@@ -261,6 +263,7 @@ class PersonIn(BaseModel):
     name: str = ""                      # a client person
     email: str = ""
     phone: str = ""
+    invite: bool = False                # a team member: also tell them on WhatsApp
 
 
 class PersonPatch(BaseModel):
@@ -271,14 +274,36 @@ class PersonPatch(BaseModel):
 
 
 @router.post("/boards/{board_id}/people")
-def add_person(board_id: str, body: PersonIn, request: Request):
+async def add_person(board_id: str, body: PersonIn, request: Request):
     """Add an existing team member to the board (contact_id + role), or a client person (name, email, phone)."""
     store = S(request)
     if body.contact_id:
         _try(boards.add_team_person, store, board_id, body.contact_id, body.role)
+        if body.invite:   # the person is on the board either way; a message that didn't go out shows as "not told yet"
+            await T(request).invite(board_id, body.contact_id)
     else:
         _try(boards.add_client_person, store, board_id, body.name, body.email, body.phone, body.role if body.role != "member" else "Client")
     return boards.people(store, board_id)
+
+
+@router.post("/boards/{board_id}/ask")
+async def ask_board_now(board_id: str, request: Request):
+    """Ask this board's team now when they are free tomorrow (those who answered already aren't asked again)."""
+    _try(boards.need, S(request), board_id)
+    return await T(request).ask_board(board_id)
+
+
+@router.post("/boards/{board_id}/people/{person_id}/invite")
+async def invite_person(board_id: str, person_id: int, request: Request):
+    """Tell a team member on WhatsApp that they are on this board and what they can do there."""
+    store = S(request)
+    p = next((p for p in _try(boards.people, store, board_id) if p["id"] == person_id and p["kind"] == "team"), None)
+    if not p:
+        raise HTTPException(404, "That team member isn't on this board.")
+    res = await T(request).invite(board_id, p["contact_id"])
+    if not res["ok"]:
+        raise HTTPException(400, res["message"])
+    return {**res, "people": boards.people(store, board_id)}
 
 
 @router.patch("/boards/{board_id}/people/{person_id}")

@@ -60,6 +60,8 @@ RIGHTS: list[dict] = [
      "values": {"off": "No", "approval": "Needs your OK", "on": "Booked at once"}},
     {"key": "reminders", "kind": "switch", "group": "Meetings and reminders", "label": "Reminders for themselves", "help": ""},
     {"key": "group_reminders", "kind": "switch", "group": "Meetings and reminders", "label": "Reminders for a group", "help": ""},
+    {"key": "polls", "kind": "switch", "group": "Meetings and reminders", "label": "Polls in a group",
+     "help": "Ask Donna to put a question to the group as a poll."},
     {"key": "limit", "kind": "number", "group": "Limits", "label": "Messages Donna answers a day",
      "help": "Answers that need the model. Buttons, commands and menus don't count. 0 = menus only.", "min": 0, "max": 1000},
 ]
@@ -69,13 +71,13 @@ SUPER_ONLY = ["Scheduled AI tasks", "Your own connectors (Gmail, Notion, expense
               "Add teammates, change roles, connections and settings"]
 DEFAULTS: dict[str, dict] = {
     "admin": {"boards": "all", "status": True, "private": True, "update": True, "assign": True, "tasks": "board", "manage": True,
-              "free": "all", "ask": True, "evening_ask": True, "meetings": "on", "reminders": True, "group_reminders": True, "limit": 150},
+              "free": "all", "ask": True, "evening_ask": True, "meetings": "on", "reminders": True, "group_reminders": True, "polls": True, "limit": 150},
     "lead": {"boards": "own", "status": True, "private": False, "update": True, "assign": True, "tasks": "board", "manage": False,
-             "free": "all", "ask": True, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "limit": 80},
+             "free": "all", "ask": True, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "polls": True, "limit": 80},
     "member": {"boards": "own", "status": True, "private": False, "update": True, "assign": False, "tasks": "mine", "manage": False,
-               "free": "all", "ask": False, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "limit": 50},
+               "free": "all", "ask": False, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "polls": True, "limit": 50},
     "intern": {"boards": "own", "status": True, "private": False, "update": True, "assign": False, "tasks": "mine", "manage": False,
-               "free": "boards", "ask": False, "evening_ask": False, "meetings": "off", "reminders": True, "group_reminders": False, "limit": 20},
+               "free": "boards", "ask": False, "evening_ask": False, "meetings": "off", "reminders": True, "group_reminders": False, "polls": False, "limit": 20},
 }
 # A key of boards.CAN (what the menus and tools ask for) → the right that allows it.
 CAN = {

@@ -133,12 +133,13 @@ class TeamLoop:
     def _clear(self, contact_id: str) -> None:
         self.store.execute("DELETE FROM team_prompts WHERE contact_id=?", (contact_id,))
 
-    async def _say(self, conv: dict, text: str, heard: str = "") -> None:
-        """Reply in a member's chat, keeping both sides in the conversation so a later model turn knows about it."""
+    async def _say(self, conv: dict, text: str, heard: str = "", options: list[str] | None = None) -> None:
+        """Reply in a member's chat, keeping both sides in the conversation so a later model turn knows about it.
+        `options`: buttons under it where the channel has them (a tap sends the label back)."""
         if heard:
             self.store.add_message(conv["conversation_id"], "user", heard)
         self.store.add_message(conv["conversation_id"], "assistant", text)
-        await self.channels.send_text(conv, text, author="donna")
+        await self.channels.send_text(conv, text, author="donna", **({"options": options} if options is not None else {}))
 
     async def _poll(self, conv: dict, question: str, labels: list[str], multi: bool = False) -> bool:
         fallback = question + "\n" + "\n".join(f"{i}. {label}" for i, label in enumerate(labels, 1)) + \
@@ -672,17 +673,20 @@ class TeamLoop:
 
     def help_text(self, contact: dict) -> str:
         cid = contact["id"]
-        lines = [f"You are {roles.article(roles.role_of(self.store, cid))} here. You can {roles.words(self.store, cid)}.", "",
-                 *[f"/{c} · {text}" for c, text in self.commands_for(cid)], "",
+        lines = [f"👋 **You are {roles.article(roles.role_of(self.store, cid))} here.** You can {roles.words(self.store, cid)}.", "",
+                 *[f"- /{c} · {text}" for c, text in self.commands_for(cid)], "",
                  "Or just write to me in your own words, for example \"not free after 4 tomorrow\"."]
         return "\n".join(lines)
+
+    HELP_BUTTONS = ["🕒 /free", "✅ /tasks", "📅 /today", "📋 /boards"]
 
     async def welcome(self, conv: dict, contact: dict, kind: str = "member") -> None:
         """Someone joined with their link: say who Donna is and what they may do, and give them their command menu."""
         settings = self._settings()
         if kind == "owner":
-            text = (f"You're the super admin here, {first_name(contact)}. Everything you do in the web app works in this chat too: "
-                    "boards, tasks, the team's free time, your connections. Nobody else gets that.")
+            text = (f"👑 **You're the super admin here, {first_name(contact)}.**\n\nEverything you do in the web app works in this "
+                    "chat too: boards, tasks, the team's free time, your connections. Nobody else gets that.\n\n"
+                    "Tap **/** for your shortcuts, or send /help.")
         else:
             cid = contact["id"]
             text = text_of(settings, "joined", name=first_name(contact), agent=identity.agent_line(settings),
@@ -700,7 +704,7 @@ class TeamLoop:
         cid, settings = contact["id"], self._settings()
         tomorrow = (boards.today(settings) + timedelta(days=1)).isoformat()
         if cmd in ("start", "help"):
-            await self._say(conv, self.help_text(contact), heard=heard)
+            await self._say(conv, self.help_text(contact), heard=heard, options=self.HELP_BUTTONS)
             return "help"
         if cmd == "boards":
             return await self._boards_menu(conv, contact, heard)
@@ -724,19 +728,19 @@ class TeamLoop:
             if mine["free"] == "boards":
                 on = {p["contact_id"] for b in roles.boards_of(self.store, cid) for p in boards.people(self.store, b["id"])} | {cid}
                 rows = [t for t in rows if t["contact_id"] in on]
-            await self._say(conv, f"Free on {day_label(day)}\n" + "\n".join(f"• {t['name']}: {t['text']}" for t in rows), heard=heard)
+            await self._say(conv, f"👥 **Free on {day_label(day)}**\n" + "\n".join(f"- **{t['name']}**: {t['text']}" for t in rows), heard=heard)
             return f"team availability for {day}"
         if cmd == "tasks":
-            lines = [f"• {i['text']} ({b['name']}" + (f" · due {day_label(i['due'])}" if i["due"] else "") + ")"
+            lines = [f"- {i['text']} ({b['name']}" + (f" · due **{day_label(i['due'])}**" if i["due"] else "") + ")"
                      for b in roles.boards_of(self.store, cid) for i in boards.items(self.store, b["id"])
                      if not i["done"] and i["assignee"] == cid]
-            await self._say(conv, "Your open tasks\n" + "\n".join(lines[:25]) if lines else "You have no open tasks.", heard=heard)
+            await self._say(conv, "✅ **Your open tasks**\n" + "\n".join(lines[:25]) if lines else "You have no open tasks. 🎉", heard=heard)
             return "their tasks"
         if cmd == "today":
             today = boards.today(settings).isoformat()
             ms = boards.meetings_for(self.store, cid, today, statuses=("booked", "suggested"))
-            await self._say(conv, "Today's meetings\n" + "\n".join(
-                f"• {m['when']} · {m['title']}" + (f"\n  Join: {m['meet_link']}" if m["meet_link"] else "" if m["status"] == "booked" else " (not confirmed)")
+            await self._say(conv, "📅 **Today's meetings**\n" + "\n".join(
+                f"- **{m['when']}** · {m['title']}" + (f"\n  Join: {m['meet_link']}" if m["meet_link"] else "" if m["status"] == "booked" else " (not confirmed)")
                 for m in ms) if ms else "No meetings today.", heard=heard)
             return "today's meetings"
         return None

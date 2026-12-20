@@ -733,7 +733,7 @@ async def test_board_tools_are_only_for_people_on_a_board(team, store, chat):
     seen = await chat("999", "Yashraj", "what is on kaveri?")                        # the owner's phone keeps the owner's tools
     assert not permissions.TEAM_TOOLS & set(seen["tools"])
     assert all(permissions.decide(None, runtime_tools.find(n)) == "deny" for n in permissions.TEAM_TOOLS)   # nor the web chat
-    assert permissions.TEAM_TOOLS == team_tools.NAMES == set(team_tools.NEEDS) | {"my_availability", "team_free", "remind", "group_history"}
+    assert permissions.TEAM_TOOLS == team_tools.NAMES == set(team_tools.NEEDS) | {"my_availability", "team_free", "remind", "group_history", "poll"}
     p = next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == team.sneha)       # taken off the board: nothing left
     boards.remove_person(store, team.board["id"], p["id"])
     seen = await chat("202", "Sneha", "what is the status?", ("board_info", {"about": "status"}))

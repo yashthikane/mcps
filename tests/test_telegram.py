@@ -79,7 +79,7 @@ async def test_connect_poll_and_send():
     polls = [b for m, b in api.requests if m == "getUpdates"]
     assert polls[0]["offset"] == 0 and polls[1]["offset"] == 7
     res = await ch.send(OutgoingMessage(channel_id="telegram", recipient_id="42", text="hello"))
-    assert res.ok and api.requests[-1] == ("sendMessage", {"chat_id": "42", "text": "hello", "link_preview_options": {"is_disabled": True}})
+    assert res.ok and api.requests[-1] == ("sendMessage", {"chat_id": "42", "text": "hello", "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}})
 
 
 async def test_bad_token_and_identities():

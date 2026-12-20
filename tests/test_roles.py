@@ -65,7 +65,7 @@ def test_an_admin_works_on_every_board_and_a_member_only_on_theirs(team, store):
     assert [(b["name"], b["my_role"]) for b in mine] == [("Kaveri Clinics", "member"), ("Pulse Fitness", "admin")]
     assert roles.can(store, team.sneha, "member", "add_member")   # an Admin is an admin on a board whatever role it gave them
     assert team.sneha in roles.board_admins(store, other["id"]) and team.rohan in roles.board_admins(store, team.board["id"])
-    assert team_tools.allowed(store, team.sneha) == permissions.TEAM_TOOLS - {"group_history"}   # that one only inside a group
+    assert team_tools.allowed(store, team.sneha) == permissions.TEAM_TOOLS - {"group_history", "poll"}   # those only inside a group
 
 
 async def test_the_menu_and_the_tools_follow_the_table_at_once(team, store, chat, monkeypatch):
@@ -147,7 +147,7 @@ async def test_the_slash_commands_are_answered_in_code(team, store, monkeypatch)
     day = tomorrow(store)
     boards.add_item(store, team.board["id"], "Booking wireframes", team.sneha, day)
     await deliver(mgr_of(team), incoming("/help", sender="202", name="Sneha"))
-    assert texts("202")[-1].startswith("You are a Member here. You can see the status and progress") and "/free · Say when you are free" in texts("202")[-1]
+    assert texts("202")[-1].startswith("👋 You are a Member here. You can see the status and progress") and "/free · Say when you are free" in texts("202")[-1]
     await deliver(mgr_of(team), incoming("/free tomorrow 7-9 pm", sender="202", name="Sneha"))
     assert boards.availability(store, team.sneha, day)["slots"] == [[1140, 1260]] and "7 pm – 9 pm" in texts("202")[-1]
     await deliver(mgr_of(team), incoming("/free@donna_bot after 6", sender="202", name="Sneha"))   # changed: confirmed again
@@ -157,9 +157,9 @@ async def test_the_slash_commands_are_answered_in_code(team, store, monkeypatch)
     await deliver(mgr_of(team), incoming("🌅 Morning (9 am – 12 pm)", sender="202", name="Sneha", mtype="choice"))
     assert boards.availability(store, team.sneha, day)["slots"] == [[540, 720]]
     await deliver(mgr_of(team), incoming("/team", sender="202", name="Sneha"))
-    assert "• Sneha Patil: 9 am – 12 pm" in texts("202")[-1] and "• Rohan Kulkarni: not answered" in texts("202")[-1]
+    assert "- Sneha Patil: 9 am – 12 pm" in texts("202")[-1] and "- Rohan Kulkarni: not answered" in texts("202")[-1]
     await deliver(mgr_of(team), incoming("/tasks", sender="202", name="Sneha"))
-    assert "• Booking wireframes (Kaveri Clinics · due" in texts("202")[-1]
+    assert "- Booking wireframes (Kaveri Clinics · due" in texts("202")[-1]
     await deliver(mgr_of(team), incoming("/today", sender="202", name="Sneha"))
     assert texts("202")[-1] == "No meetings today."
     await deliver(mgr_of(team), incoming("/boards", sender="202", name="Sneha"))
@@ -232,7 +232,7 @@ async def test_a_teammate_joins_from_their_link_and_is_told_what_they_can_do(tea
     assert len(calls) == 1 and "workspace role: Admin" in calls[0]["messages"][0]["content"] and "board_admin" in calls[0]["tools"]
     assert not texts("777")[-1].startswith("Hello")                                # the welcome was her introduction
     await deliver(mgr_of(team), incoming(f"/start {code}", sender="777", name="JK"))   # the old link again: where they stand, no error
-    assert texts("777")[-1].startswith("You are an Admin here.")
+    assert texts("777")[-1].startswith("👋 You are an Admin here.")
     await deliver(mgr_of(team), incoming(f"/start {code}", sender="888", name="Mallory"))   # someone else with the used link
     assert texts("888") == ["That link has expired or was already used. Ask your admin for a new one."]
     assert contacts.resolve(store, "fake", "888")[0]["discovered"]
@@ -242,7 +242,7 @@ async def test_the_owner_claims_super_admin_with_their_own_link(team, store, mon
     me = contacts.owner(store)
     code = roles.new_invite(store, me["id"], kind="owner", channel_id="fake")["code"]
     await deliver(mgr_of(team), incoming(f"/start {code}", sender="555", name="Y"))
-    assert texts("555")[-1].startswith("You're the super admin here, Yashraj.") and contacts.resolve(store, "fake", "555")[0]["is_owner"]
+    assert texts("555")[-1].startswith("👑 You're the super admin here, Yashraj.") and contacts.resolve(store, "fake", "555")[0]["is_owner"]
     calls = count_llm_calls(monkeypatch)
     await deliver(mgr_of(team), incoming("what is on kaveri?", sender="555", name="Y"))   # an owner turn: the owner's tools
     assert len(calls) == 1 and "board_status" in calls[0]["tools"] and not permissions.TEAM_TOOLS & set(calls[0]["tools"])

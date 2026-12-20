@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 import httpx
 
 from .. import vault
+from . import tg_format
 from .base import BaseChannel, ChannelError, IncomingMessage, OutgoingMessage, SendResult, StatusUpdate
 
 log = logging.getLogger("donna.telegram")
@@ -36,13 +37,22 @@ TYPES = {"photo": "image", "voice": "audio", "audio": "audio", "video": "video",
 UPDATES = ["message", "callback_query", "my_chat_member"]
 GROUPS = ("group", "supergroup")
 QUOTED = 600   # characters of the message they replied to that are passed on
+PROFILE = 1    # raise it to set the bot's profile and default command menus again
+ABOUT = ("Donna, an AI agent for one private team. You need an invite link to use her.",
+         "Hi, I'm Donna 👋\n\nI work with one team: tasks, client boards, meetings, reminders and who is free when.\n\n"
+         "I only answer people on that team. If that's you, open the invite link your admin sent you and tap Start.")
+DEFAULT_COMMANDS = [("start", "Join with your invite link"), ("help", "What Donna can do here")]
+GROUP_COMMANDS = [("help", "How to ask Donna in this group"), ("free", "Say when you are free: /free 7 to 9 pm"),
+                  ("team", "Who is free tomorrow")]
 TICK = "✅ "
 
 
 class TelegramChannel(BaseChannel):
     type = "telegram"
     label = "Telegram"
-    max_text = 4000
+    max_text = 3500     # of Markdown; Telegram's limit is 4096 after formatting
+    buttons = True
+    style = tg_format.STYLE
 
     def __init__(self, *args, transport: httpx.AsyncBaseTransport | None = None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -85,6 +95,22 @@ class TelegramChannel(BaseChannel):
     async def start(self) -> None:
         if not self._task or self._task.done():
             self._task = asyncio.create_task(self._poll(), name=f"telegram-poll-{self.id}")
+        if self.config.get("profile") != PROFILE:
+            self._profile_task = asyncio.create_task(self._set_profile(), name=f"telegram-profile-{self.id}")
+
+    async def _set_profile(self) -> None:
+        """What people see before they write, and the command menus everyone starts with (a linked chat gets its own:
+        set_commands). Nothing here names the owner or the team: anyone can open a bot's profile."""
+        try:
+            await self._call("setMyShortDescription", short_description=ABOUT[0])
+            await self._call("setMyDescription", description=ABOUT[1])
+            await self._call("setMyCommands", scope={"type": "default"},
+                             commands=[{"command": c, "description": d} for c, d in DEFAULT_COMMANDS])
+            await self._call("setMyCommands", scope={"type": "all_group_chats"},
+                             commands=[{"command": c, "description": d} for c, d in GROUP_COMMANDS])
+            self.save_config(profile=PROFILE)
+        except ChannelError as e:   # a convenience: tried again at the next start
+            log.info("Couldn't set the Telegram bot's profile: %s", e)
 
     async def stop(self) -> None:
         if self._task:
@@ -185,15 +211,19 @@ class TelegramChannel(BaseChannel):
         """A tap on one of Donna's buttons → a "choice" message. The tap is always answered, so the button stops spinning."""
         m, sender, data = q.get("message") or {}, q.get("from") or {}, str(q.get("data") or "")
         chat = m.get("chat") or {}
-        rows = [row[0] for row in (m.get("reply_markup") or {}).get("inline_keyboard") or [] if row]
+        rows = [cell for row in (m.get("reply_markup") or {}).get("inline_keyboard") or [] for cell in row]
         try:
             await self._call("answerCallbackQuery", callback_query_id=q.get("id"))
         except ChannelError:
             pass
         kind, _, index = data.partition(":")
-        if chat.get("type") != "private" or sender.get("is_bot") or kind not in ("s", "m") or not index.isdigit() or int(index) >= len(rows):
+        if sender.get("is_bot") or kind not in ("s", "m", "r") or not index.isdigit() or int(index) >= len(rows):
             return None
         i = int(index)
+        if kind == "r":
+            return await self._reply_tapped(q, m, chat, sender, rows[i].get("text", ""))
+        if chat.get("type") != "private":
+            return None
         labels = [r.get("text", "") for r in rows]
         ticked = [t.startswith(TICK) for t in labels]
         plain = [t[len(TICK):] if on else t for t, on in zip(labels, ticked)]
@@ -212,6 +242,28 @@ class TelegramChannel(BaseChannel):
             chat_id=str(chat["id"]), message_id=f"tap:{q.get('id')}", message_type="choice", text=plain[i] if kind == "s" else selected[0],
             timestamp=datetime.now(timezone.utc), metadata={"selected": selected, "menu_message": m.get("message_id")})
 
+    async def _reply_tapped(self, q: dict, m: dict, chat: dict, sender: dict, label: str) -> IncomingMessage | None:
+        """A tap on a choice under one of Donna's answers: it counts as the person writing those words. In their own
+        chat the buttons go and what was picked stays under the message; in a group they stay, since whoever taps is
+        answered by their own role (and someone Donna doesn't answer must not be able to clear them)."""
+        if chat.get("type") not in ("private", *GROUPS) or not label:
+            return None
+        if chat.get("type") == "private":
+            try:
+                await self._call("editMessageReplyMarkup", chat_id=chat["id"], message_id=m.get("message_id"),
+                                 reply_markup={"inline_keyboard": [[{"text": TICK + label, "callback_data": "x"}]]})
+            except ChannelError:
+                pass
+        said = re.sub(r"^[^\w/]+", "", label).strip() or label   # "✅ Approve K7Q2" → "Approve K7Q2"
+        name = " ".join(p for p in (sender.get("first_name"), sender.get("last_name")) if p) or sender.get("username")
+        group = chat.get("type") in GROUPS
+        return IncomingMessage(
+            event_id=f"tap:{q.get('id')}", channel_id=self.id, channel_type=self.type, sender_id=str(sender.get("id", chat["id"])),
+            sender_name=name, chat_id=str(chat["id"]), message_id=f"tap:{q.get('id')}", message_type="text", text=said,
+            timestamp=datetime.now(timezone.utc),
+            metadata={"tapped": True, **({"group": True, "title": chat.get("title", ""), "addressed": True, "quoted": "",
+                                          "quoted_from": ""} if group else {})})
+
     @staticmethod
     def _buttons(labels: list[str], kind: str, ticked: list[bool] | None = None) -> dict:
         ticked = ticked or [False] * len(labels)
@@ -222,7 +274,7 @@ class TelegramChannel(BaseChannel):
                         idempotency_key: str = "", multi: bool = False) -> SendResult:
         """The question with one button per option under it. Falls back to the numbered text when Telegram refuses."""
         try:
-            r = await self._call("sendMessage", chat_id=recipient_id, text=question,
+            r = await self._call("sendMessage", chat_id=recipient_id, text=tg_format.to_html(question), parse_mode="HTML",
                                  reply_markup=self._buttons(options, "m" if multi else "s"))
         except ChannelError:
             return await super().send_menu(recipient_id, question, options, fallback, idempotency_key, multi)
@@ -236,12 +288,45 @@ class TelegramChannel(BaseChannel):
         await self._call("setMyCommands", commands=[{"command": c, "description": d[:256]} for c, d in commands],
                          scope={"type": "chat", "chat_id": int(recipient_id) if str(recipient_id).lstrip("-").isdigit() else recipient_id})
 
-    async def send(self, message: OutgoingMessage) -> SendResult:
+    def format_text(self, markdown: str) -> str:
+        return (markdown or "").strip()   # kept as Markdown: send() turns each piece into Telegram's HTML
+
+    def plain(self, text: str) -> str:
+        return tg_format.to_plain(text)
+
+    async def typing(self, chat_id: str) -> None:
+        await self._call("sendChatAction", chat_id=chat_id, action="typing")
+
+    async def react(self, chat_id: str, message_id: str, emoji: str) -> None:
+        if str(message_id).isdigit():
+            await self._call("setMessageReaction", chat_id=chat_id, message_id=int(message_id),
+                             reaction=[{"type": "emoji", "emoji": emoji}])
+
+    async def send_poll(self, chat_id: str, question: str, options: list[str], multi: bool = False) -> SendResult:
+        """A native Telegram poll: everyone in the chat votes and sees the result; names are shown."""
         try:
-            reply = ({"reply_parameters": {"message_id": int(message.reply_to_message_id), "allow_sending_without_reply": True}}
-                     if str(message.reply_to_message_id or "").isdigit() else {})
-            r = await self._call("sendMessage", chat_id=message.recipient_id, text=message.text,
-                                 link_preview_options={"is_disabled": True}, **reply)
+            r = await self._call("sendPoll", chat_id=chat_id, question=question[:300], is_anonymous=False,
+                                 options=[{"text": o[:100]} for o in options[:10]], allows_multiple_answers=bool(multi))
+        except ChannelError as e:
+            return SendResult(ok=False, error=str(e), retryable=e.retryable)
+        return SendResult(ok=True, external_id=f"{chat_id}:{r.get('message_id', '')}")
+
+    async def send(self, message: OutgoingMessage) -> SendResult:
+        """Donna's Markdown is sent as Telegram HTML (bold, bullets, quotes, code), with her choices as buttons under
+        it. When Telegram can't read the formatting, the same words go out plain rather than not at all."""
+        extra: dict = {"link_preview_options": {"is_disabled": True}}
+        if str(message.reply_to_message_id or "").isdigit():
+            extra["reply_parameters"] = {"message_id": int(message.reply_to_message_id), "allow_sending_without_reply": True}
+        if options := [str(o) for o in message.metadata.get("options") or [] if str(o).strip()]:
+            extra["reply_markup"] = tg_format.keyboard(options)
+        try:
+            try:
+                r = await self._call("sendMessage", chat_id=message.recipient_id, text=tg_format.to_html(message.text),
+                                     parse_mode="HTML", **extra)
+            except ChannelError as e:
+                if e.retryable or "parse" not in str(e).lower():
+                    raise
+                r = await self._call("sendMessage", chat_id=message.recipient_id, text=tg_format.to_plain(message.text), **extra)
         except ChannelError as e:
             return SendResult(ok=False, error=str(e), retryable=e.retryable)
         return SendResult(ok=True, external_id=f"{message.recipient_id}:{r.get('message_id', '')}")

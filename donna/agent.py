@@ -170,19 +170,21 @@ def system_prompt(settings: dict, mode: str = "manual") -> str:
 
 def channel_prompt(settings: dict, ctx: TurnContext, store) -> str:
     """The system prompt for a turn on a messaging channel: the owner's own chat, or a contact (identity.py)."""
+    style = f"\n\n{ctx.style}" if ctx.style else ""   # the channel's own formatting (Telegram: Markdown, emojis, choices as buttons)
     if ctx.group:   # a group chat: the same for the owner and for teammates
         return identity.group_prompt(settings, ctx, store, team_tools.prompt_block(
-            store, ctx.contact, identity.owner_name(settings, store), ctx.team_tools, ctx.group))
+            store, ctx.contact, identity.owner_name(settings, store), ctx.team_tools, ctx.group)) + style
     if ctx.audience != "owner":
         return identity.contact_prompt(settings, ctx, store, contact_requests.prompt_block(store, ctx.channel_conversation_id),
-                                       ctx.intro_needed)
+                                       ctx.intro_needed) + style
     owner = identity.owner_name(settings, store)
     channel = ctx.channel_label or ctx.channel_id or "chat"
     return (system_prompt(settings, "manual") + f"\nYou are chatting with {owner}, the user, on {channel}. This is a chat app: "
-            "reply in short plain text (no Markdown tables or headings), in the language they write in.\n"
+            + ("reply briefly, in the language they write in.\n" if style else
+               "reply in short plain text (no Markdown tables or headings), in the language they write in.\n") +
             "Actions that need approval become a request with a code; the user approves by replying "
             "\"approve CODE\" or rejects with \"reject CODE\". Never say such an action is done before it is."
-            + memory.prompt_block(memory.for_turn(store, ctx), "What you remember about the user:") + ctx.extra_prompt)
+            + memory.prompt_block(memory.for_turn(store, ctx), "What you remember about the user:") + ctx.extra_prompt + style)
 
 
 def history(store, conversation_id: str, since: float = 0) -> list[dict]:

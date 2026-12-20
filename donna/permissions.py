@@ -73,7 +73,7 @@ CONTACT_ONLY = {"record_request", "update_request", "suggest_meeting_slots"}
 # is the permission, and the tools check that role again on every call. `TurnContext.team_tools` names the ones this
 # person's roles allow at all.
 TEAM_TOOLS = {"my_boards", "board_info", "log_board_progress", "board_task", "request_board_meeting", "board_admin",
-              "my_availability", "team_free", "remind", "group_history"}
+              "my_availability", "team_free", "remind", "group_history", "poll"}
 # Tools that write only on this computer and whose result rides along with the reply: they may run while Donna
 # drafts a reply for approval, because nothing reaches the contact until the owner sends the draft.
 DRAFTABLE = {"generate_image", "create_document"}
@@ -100,6 +100,7 @@ class TurnContext:
     intro_needed: bool = False              # Donna hasn't introduced herself in this chat yet
     approvals: list = field(default_factory=list)  # approvals created during the turn
     team_tools: set = field(default_factory=set)   # a team member on a client board: the board tools their roles allow
+    style: str = ""                         # how replies are formatted on this channel (BaseChannel.style): owner, teammates, groups
     group: dict | None = None               # a turn in a group chat (donna/groups.py): everyone there reads the answer
 
     @property

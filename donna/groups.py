@@ -136,9 +136,10 @@ def recent_block(store, group: dict, tz_name: str) -> str:
 
 def help_text(bot: str, board: str = "") -> str:
     at = f"@{bot}" if bot else "me"
-    return (f"I'm Donna. Mention {at} or reply to one of my messages when you need something"
-            + (f" on {board}" if board else "") + ":\n"
-            f"• {at} what's the status?\n• reply to a message + “{at} make this a task for Sanket by Friday”\n"
-            f"• {at} summarize since morning\n• {at} remind us Friday 5 pm to send the file\n"
-            "• /free 7 to 9 pm says when you are free tomorrow, /team shows who is free\n"
+    return (f"👋 **I'm Donna.** Mention {at} or reply to one of my messages when you need something"
+            + (f" on **{board}**" if board else "") + ":\n\n"
+            f"- {at} what's the status?\n- reply to a message + “{at} make this a task for Sanket by Friday”\n"
+            f"- {at} summarize since morning\n- {at} remind us Friday 5 pm to send the file\n"
+            f"- {at} make a poll: lunch on Friday? yes / no\n"
+            "- /free 7 to 9 pm says when you are free tomorrow, /team shows who is free\n\n"
             "I answer by your role, and anything private goes to your own chat with me.")

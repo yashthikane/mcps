@@ -86,6 +86,8 @@ class BaseChannel(ABC):
     type: ClassVar[str]
     label: ClassVar[str]
     max_text: ClassVar[int] = 4000
+    buttons: ClassVar[bool] = False    # choices can be sent as buttons under a message (OutgoingMessage.metadata["options"])
+    style: ClassVar[str] = ""          # how Donna is asked to format her replies here (TurnContext.style)
 
     def __init__(self, channel_id: str, config: dict, settings: Callable[[], dict],
                  on_events: Callable[[list[ChannelEvent]], Awaitable[None]], save_config: Callable[[dict], None]):
@@ -143,6 +145,17 @@ class BaseChannel(ABC):
     async def leave_chat(self, chat_id: str) -> None:
         """Leave a group chat. Channels without groups keep this default."""
 
+    async def typing(self, chat_id: str) -> None:
+        """Show "typing…" in a chat for a few seconds, while Donna works on an answer."""
+
+    async def react(self, chat_id: str, message_id: str, emoji: str) -> None:
+        """Put an emoji reaction on one of their messages ("seen, working on it")."""
+
+    async def send_poll(self, chat_id: str, question: str, options: list[str], multi: bool = False) -> SendResult:
+        """A poll people vote in and see the result of themselves (a group deciding something). Default: the menu."""
+        fallback = question + "\n" + "\n".join(f"{i}. {o}" for i, o in enumerate(options, 1))
+        return await self.send_menu(chat_id, question, options, fallback, multi=multi)
+
     async def set_commands(self, recipient_id: str, commands: list[tuple[str, str]]) -> None:
         """Give one chat its own command menu ([(command, what it does)]). Channels without one keep this default."""
 
@@ -159,6 +172,24 @@ class BaseChannel(ABC):
     def identity_for(self, value: str) -> tuple[str, str]:
         """(external_id, phone digits) for what the owner typed when adding a contact."""
         return value.strip(), ""
+
+    def chunks(self, text: str) -> list[str]:
+        """A long text in pieces of at most max_text, cut between paragraphs or lines where possible."""
+        out, limit = [], self.max_text
+        while len(text) > limit:
+            for sep in ("\n\n", "\n", " "):
+                if (at := text.rfind(sep, limit // 2, limit)) > 0:
+                    cut = at
+                    break
+            else:
+                cut = limit
+            out.append(text[:cut].rstrip())
+            text = text[cut:].lstrip("\n ") if cut < limit else text[cut:]
+        return out + [text] if text or not out else out
+
+    def plain(self, text: str) -> str:
+        """What is kept in Donna's own records for a sent text (the same, unless the channel sends marked-up text)."""
+        return text
 
     def format_text(self, markdown: str) -> str:
         """Donna writes Markdown; most chat apps want plain text."""

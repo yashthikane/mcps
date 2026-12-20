@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import DATA_DIR, ROOT, approvals, audit, availability, boards, boards_api, contact_requests, contacts, files, identity, images, inbox, jira, llm, pakka, expense_drafts, memory, permissions, pg, runtime_tools, tasks, team_loop, vault
+from . import DATA_DIR, ROOT, approvals, audit, auth, availability, member_web, roles, boards, boards_api, contact_requests, contacts, files, identity, images, inbox, jira, llm, pakka, expense_drafts, memory, permissions, pg, runtime_tools, tasks, team_loop, vault
 from .agent import MODES, RUNS, Run, run_chat
 from .channels.base import ChannelError, WebhookRejected
 from .channels.manager import ChannelManager
@@ -105,15 +105,174 @@ app = FastAPI(title="Donna", lifespan=lifespan, docs_url="/api/docs", openapi_ur
 
 
 @app.middleware("http")
-async def local_only(request: Request, call_next):
+async def guard(request: Request, call_next):
+    """Who may call what. Pages from another site never may. Once sign-in is on (donna/auth.py), the API needs a
+    session: the owner gets everything, a teammate only `auth.MEMBER_ROUTES`, and for the length of a teammate's
+    request the vault reads their own connector secrets, never the owner's."""
     origin = request.headers.get("origin")
     if origin and urlsplit(origin).hostname not in ALLOWED_HOSTS:
         return JSONResponse({"detail": "Cross-origin requests are not allowed."}, status_code=403)
-    return await call_next(request)
+    request.state.account = request.state.member = None
+    path = request.url.path
+    store = getattr(request.app.state, "store", None)
+    if not path.startswith("/api/") or store is None or auth.OPEN_ROUTES.fullmatch(path.removeprefix("/api/v1")):
+        return await call_next(request)
+    if not auth.enabled(store):
+        return await call_next(request)   # nobody has set up a sign-in: Donna on one computer, as before
+    account = auth.account_for(store, request.cookies.get(auth.COOKIE))
+    if not account:
+        return JSONResponse({"detail": "Sign in to continue."}, status_code=401)
+    request.state.account = account
+    if account["is_owner"]:
+        return await call_next(request)
+    member = auth.member(store, account)
+    if not member:
+        return JSONResponse({"detail": "Your access to this workspace was switched off. Ask your admin."}, status_code=401)
+    if not auth.member_may(request.method, path):
+        return JSONResponse({"detail": "Only the super admin can do this."}, status_code=403)
+    if "/connections/" in path and not member.rights.get("connectors"):
+        return JSONResponse({"detail": "Your role doesn't include connecting your own accounts. Ask an admin."}, status_code=403)
+    request.state.member = member
+    with vault.scoped(account["id"]):
+        return await call_next(request)
 
 
 def S(request: Request) -> Store:
     return request.app.state.store
+
+
+def M(request: Request) -> auth.Member | None:
+    """The signed-in teammate behind this request. None: the owner (or no sign-in set up), who may do everything."""
+    return getattr(request.state, "member", None)
+
+
+def _mine(request: Request) -> str:
+    """Whose web chats this request sees: "" the owner's, otherwise the teammate's account."""
+    m = M(request)
+    return m.account["id"] if m else ""
+
+
+def _conversation(request: Request, cid: str) -> dict:
+    """A web conversation of whoever is signed in. Someone else's doesn't exist for them."""
+    conv = S(request).get_conversation(cid)
+    if not conv or conv.get("account_id", "") != _mine(request):
+        raise HTTPException(404, "Conversation not found")
+    return conv
+
+
+# =============================================================================== signing in
+class LoginIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=400)
+
+
+class SetupIn(LoginIn):
+    name: str = Field("", max_length=80)
+
+
+class AcceptIn(BaseModel):
+    code: str = Field(max_length=200)
+    password: str = Field(max_length=400)
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=400)
+    new: str = Field(max_length=400)
+
+
+def _https(request: Request) -> bool:
+    """Whether the browser reached Donna over HTTPS (behind `tailscale serve` the app itself sees plain HTTP)."""
+    return (request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+            or request.headers.get("origin", "").startswith("https://"))
+
+
+def public_base(request: Request) -> str:
+    """The address people open Donna at, for links Donna hands out."""
+    host = request.headers.get("x-forwarded-host", "").split(",")[0].strip() or request.headers.get("host", "127.0.0.1:8765")
+    return f"{'https' if _https(request) else 'http'}://{host}"
+
+
+def _signed_in(request: Request, account: dict) -> JSONResponse:
+    store = S(request)
+    token = auth.start_session(store, account["id"], request.headers.get("user-agent", ""))
+    res = JSONResponse({"enabled": True, "me": auth.me(store, account)})
+    res.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="strict", secure=_https(request), path="/")
+    return res
+
+
+def _auth(fn, *args):
+    try:
+        return fn(*args)
+    except auth.AuthError as e:
+        raise HTTPException(e.status, str(e)) from e
+
+
+@app.get("/api/v1/auth/state")
+def auth_state(request: Request):
+    """Whether the app asks for a sign-in, and who is signed in. Open to everyone: it says nothing else."""
+    store = S(request)
+    on = auth.enabled(store)
+    return {"enabled": on, "me": auth.me(store, auth.account_for(store, request.cookies.get(auth.COOKIE))) if on else None}
+
+
+@app.post("/api/v1/auth/setup")
+def auth_setup(body: SetupIn, request: Request):
+    """The owner creates his account: from now on Donna asks everyone to sign in."""
+    store = S(request)
+    account = _auth(auth.setup, store, body.email, body.name or store.settings().get("owner_name", ""), body.password)
+    audit.record(store, "owner", "auth.setup", account["id"])
+    return _signed_in(request, account)
+
+
+@app.post("/api/v1/auth/login")
+def auth_login(body: LoginIn, request: Request):
+    store = S(request)
+    try:
+        account = auth.login(store, body.email, body.password)
+    except auth.AuthError as e:
+        audit.record(store, "web", "auth.login", body.email[:120].lower(), outcome="denied", reason=str(e)[:80])
+        raise HTTPException(e.status, str(e)) from e
+    return _signed_in(request, account)
+
+
+@app.get("/api/v1/auth/link/{code}")
+def auth_link(code: str, request: Request):
+    info = auth.link_info(S(request), code)
+    if not info:
+        raise HTTPException(410, "This link was already used or has expired. Ask for a new one.")
+    return info
+
+
+@app.post("/api/v1/auth/accept")
+def auth_accept(body: AcceptIn, request: Request):
+    """Choose a password with a one-time link (an invite, or a reset), and sign in."""
+    store = S(request)
+    account = _auth(auth.accept, store, body.code, body.password)
+    audit.record(store, "owner" if account["is_owner"] else f"contact:{account['contact_id']}", "auth.accept", account["id"])
+    if not account["is_owner"] and not auth.member(store, account):
+        raise HTTPException(403, "Your access to this workspace was switched off. Ask your admin.")
+    return _signed_in(request, account)
+
+
+@app.get("/api/v1/auth/me")
+def auth_me(request: Request):
+    return auth.me(S(request), request.state.account)
+
+
+@app.post("/api/v1/auth/logout")
+def auth_logout(request: Request):
+    auth.end_session(S(request), request.cookies.get(auth.COOKIE))
+    res = JSONResponse({"ok": True})
+    res.delete_cookie(auth.COOKIE, path="/")
+    return res
+
+
+@app.post("/api/v1/auth/password")
+def auth_password(body: PasswordIn, request: Request):
+    if not request.state.account:
+        raise HTTPException(400, "Nobody is signed in.")
+    _auth(auth.change_password, S(request), request.state.account, body.current, body.new, request.cookies.get(auth.COOKIE) or "")
+    return {"ok": True}
 
 
 def H(request: Request) -> MCPHub:
@@ -160,16 +319,17 @@ class ConvPatch(BaseModel):
 
 @app.get("/api/v1/conversations")
 def list_conversations(request: Request, q: str = ""):
-    return S(request).search(q) if q else S(request).list_conversations()
+    return S(request).search(q, _mine(request)) if q else S(request).list_conversations(_mine(request))
 
 
 @app.post("/api/v1/conversations")
 def create_conversation(request: Request):
-    return S(request).create_conversation()
+    return S(request).create_conversation(account=_mine(request))
 
 
 @app.patch("/api/v1/conversations/{cid}")
 def patch_conversation(cid: str, body: ConvPatch, request: Request):
+    _conversation(request, cid)
     conv = S(request).update_conversation(cid, body.title, body.pinned)
     if not conv:
         raise HTTPException(404, "Conversation not found")
@@ -178,6 +338,8 @@ def patch_conversation(cid: str, body: ConvPatch, request: Request):
 
 @app.delete("/api/v1/conversations/{cid}")
 def delete_conversation(cid: str, request: Request):
+    if S(request).get_conversation(cid):
+        _conversation(request, cid)
     for run in list(RUNS.values()):
         if run.conversation_id == cid:
             run.cancel()
@@ -187,8 +349,7 @@ def delete_conversation(cid: str, request: Request):
 
 @app.get("/api/v1/conversations/{cid}/messages")
 def conversation_messages(cid: str, request: Request):
-    if not S(request).get_conversation(cid):
-        raise HTTPException(404, "Conversation not found")
+    _conversation(request, cid)
     return S(request).messages(cid)
 
 
@@ -202,8 +363,7 @@ class ChatIn(BaseModel):
 @app.post("/api/v1/conversations/{cid}/messages")
 async def send_message(cid: str, body: ChatIn, request: Request):
     store, hub = S(request), H(request)
-    if not store.get_conversation(cid):
-        raise HTTPException(404, "Conversation not found")
+    _conversation(request, cid)
     text = body.text.strip()[:16000]
     if not text:
         raise HTTPException(400, "Message is empty")
@@ -212,7 +372,15 @@ async def send_message(cid: str, body: ChatIn, request: Request):
     mode = body.mode or store.settings().get("permission_mode", "manual")
     if mode not in MODES:
         raise HTTPException(400, "mode must be plan, manual or auto")
-    run = Run(cid, mode=mode)
+    member, ctx = M(request), None
+    if member:   # a teammate's own chat: the team tools of their role and their own connected accounts
+        if (limit := roles.over_limit(store, member.id)) is not None:
+            raise HTTPException(429, f"That's today's limit of {limit} answers for your role. It starts again at midnight.")
+        mode = "plan" if mode == "plan" else "manual"   # nothing of theirs runs without their click
+        ctx = member_web.turn(store, member)
+        audit.record(store, f"contact:{member.id}", "team.turn", cid, where="web")
+    run = Run(cid, mode=mode, ctx=ctx)
+    run.account = _mine(request)
     RUNS[run.id] = run
 
     async def events():
@@ -234,17 +402,17 @@ class Decision(BaseModel):
 
 
 @app.post("/api/v1/runs/{run_id}/confirm")
-def confirm(run_id: str, body: Decision):
+def confirm(run_id: str, body: Decision, request: Request):
     run = RUNS.get(run_id)
-    if not run or not run.decide(body.call_id, body.approved):
+    if not run or run.account != _mine(request) or not run.decide(body.call_id, body.approved):
         raise HTTPException(404, "That action is no longer waiting for approval.")
     return {"ok": True}
 
 
 @app.post("/api/v1/runs/{run_id}/cancel")
-def cancel(run_id: str):
+def cancel(run_id: str, request: Request):
     run = RUNS.get(run_id)
-    if run:
+    if run and run.account == _mine(request):
         run.cancel()
     return {"ok": True}
 
@@ -290,9 +458,36 @@ def _images_state() -> dict:
     return {"state": "connected", "detail": f"Model: {model.label}. Estimated {model.daily} images a day on Cloudflare's free allowance."}
 
 
+PERSONAL_CONNECTIONS = ("gmail", "calendar", "drive", "notion")   # what a teammate signs in to themselves
+
+
+async def _own_connections(request: Request, member: auth.Member) -> list[dict]:
+    """A teammate's Connections page: their own Google and Notion (the request already runs under their account, so
+    the states below are theirs). The workspace's other connections are the owner's and aren't listed."""
+    if not member.rights.get("connectors"):
+        return []
+    google, notion = await _google_state(), await _notion_state()
+    if google["state"] == "not_set_up":
+        google = {"state": "not_set_up", "detail": "Google isn't set up for this workspace yet. Ask the super admin."}
+    out = []
+    for c in BUILTIN:
+        if c["id"] not in PERSONAL_CONNECTIONS:
+            continue
+        auth_state = _drive_state(google) if c["id"] == "drive" else google if c["setup"] == "google" else notion
+        detail = {"gmail": f"Signed in as {auth_state.get('email')}" if auth_state.get("email") else "",
+                  "calendar": "Your primary calendar" if auth_state["state"] == "connected" else ""}.get(c["id"]) or auth_state.get("detail", "")
+        out.append({"id": c["id"], "kind": "builtin", "name": c["name"], "icon": c["icon"], "source": c["source"], "setup": c["setup"],
+                    "state": auth_state["state"], "auth_state": auth_state["state"], "detail": detail, "own": True,
+                    "tools": [{"name": t.name, "description": t.description.strip().split("\n")[0][:160], "confirm": t.confirm, "enabled": True}
+                              for t in H(request).builtin_tools if t.group == c["id"]]})
+    return out
+
+
 @app.get("/api/v1/connections")
 async def connections(request: Request):
     store, hub = S(request), H(request)
+    if member := M(request):
+        return await _own_connections(request, member)
     settings = store.settings()
     off_conn, off_tools = set(settings["disabled_connections"]), set(settings["disabled_tools"])
     google, notion = await _google_state(), await _notion_state()
@@ -435,9 +630,9 @@ async def google_test():
 
 
 @app.delete("/api/v1/connections/google")
-def google_disconnect(forget_client: bool = False):
+def google_disconnect(request: Request, forget_client: bool = False):
     from tools import google_auth
-    google_auth.disconnect(forget_client)
+    google_auth.disconnect(forget_client and M(request) is None)   # the OAuth client is the workspace's: only the owner forgets it
     return {"ok": True}
 
 
@@ -853,7 +1048,8 @@ async def scheduler_health(request: Request):
 @app.get("/api/v1/scheduled-tasks")
 async def list_tasks(request: Request, status: str | None = None, board_id: str | None = None):
     """board_id: only that client board's tasks ("none" = tasks without a board)."""
-    return await _tasks_call(T(request).list(status, board_id))
+    rows = await _tasks_call(T(request).list(status, board_id))
+    return member_web.tasks(S(request), member, rows) if (member := M(request)) else rows
 
 
 @app.get("/api/v1/scheduled-task-runs")
@@ -864,7 +1060,12 @@ async def board_task_runs(request: Request, board_id: str, limit: int = 8):
 
 @app.post("/api/v1/scheduled-tasks")
 async def create_task(body: TaskIn, request: Request):
-    return await _tasks_call(T(request).create(body.model_dump(exclude_none=True)))
+    data = body.model_dump(exclude_none=True)
+    if member := M(request):   # a teammate: a reminder to themselves, nothing else
+        task = await _tasks_call(T(request).create(member_web.reminder(member, data)))
+        audit.record(S(request), f"contact:{member.id}", "task.create", task["id"], where="web")
+        return member_web.task_view(member, task)
+    return await _tasks_call(T(request).create(data))
 
 
 @app.post("/api/v1/scheduled-tasks/preview")
@@ -872,8 +1073,21 @@ async def preview_task(body: PreviewIn, request: Request):
     return {"runs": await _tasks_call(T(request).preview(body.model_dump(exclude_none=True)))}
 
 
+async def _task_of(request: Request, tid: str, change: bool = True) -> dict | None:
+    """For a teammate: the task, if they may see it (`change`: only their own reminder). The owner: no check."""
+    member = M(request)
+    if not member:
+        return None
+    task = await _tasks_call(T(request).get(tid))
+    if not (member_web.own_task(member, task) if change else member_web.sees_task(S(request), member, task)):
+        raise HTTPException(404, "Task not found.")
+    return task
+
+
 @app.get("/api/v1/scheduled-tasks/{tid}")
 async def get_task(tid: str, request: Request):
+    if task := await _task_of(request, tid, change=False):
+        return member_web.task_view(M(request), task)
     return await _tasks_call(T(request).get(tid))
 
 
@@ -884,27 +1098,32 @@ async def patch_task(tid: str, body: TaskPatch, request: Request):
 
 @app.delete("/api/v1/scheduled-tasks/{tid}")
 async def delete_task(tid: str, request: Request):
+    await _task_of(request, tid)
     await _tasks_call(T(request).delete(tid))
     return {"ok": True}
 
 
 @app.post("/api/v1/scheduled-tasks/{tid}/cancel")
 async def cancel_task(tid: str, request: Request):
+    await _task_of(request, tid)
     return await _tasks_call(T(request).cancel(tid))
 
 
 @app.post("/api/v1/scheduled-tasks/{tid}/pause")
 async def pause_task(tid: str, request: Request):
+    await _task_of(request, tid)
     return await _tasks_call(T(request).pause(tid))
 
 
 @app.post("/api/v1/scheduled-tasks/{tid}/resume")
 async def resume_task(tid: str, request: Request):
+    await _task_of(request, tid)
     return await _tasks_call(T(request).resume(tid))
 
 
 @app.post("/api/v1/scheduled-tasks/{tid}/snooze")
 async def snooze_task(tid: str, body: SnoozeIn, request: Request):
+    await _task_of(request, tid)
     return await _tasks_call(T(request).snooze(tid, body.minutes))
 
 
@@ -920,13 +1139,15 @@ class ReadIn(BaseModel):
 
 @app.get("/api/v1/notifications")
 async def notifications(request: Request):
-    if not await request.app.state.pg.available():
+    if M(request) or not await request.app.state.pg.available():   # the in-app notices are the owner's; a teammate's reach them on Telegram
         return []  # polled by the UI; stay quiet while scheduling is down
     return await _tasks_call(request.app.state.notifier.unread())
 
 
 @app.post("/api/v1/notifications/read")
 async def notifications_read(body: ReadIn, request: Request):
+    if M(request):
+        return {"updated": 0}
     return {"updated": await _tasks_call(request.app.state.notifier.mark_read(body.ids))}
 
 
@@ -1570,6 +1791,8 @@ def _public_settings(store: Store) -> dict:
 
 @app.get("/api/v1/settings")
 def get_settings(request: Request):
+    if M(request):   # a teammate: only what their pages need
+        return member_web.settings_view(S(request), {"date": "", "requests": 0, "tokens": 0})
     return _public_settings(S(request))
 
 

@@ -6,10 +6,11 @@ import { Dialog, DialogHead, Result, StatePill, Switch, useToast } from "./ui";
 export type WizardKind = "google" | "notion" | "images" | "jira" | "pakka" | "mcp";
 
 /* ============================================================================ page */
-export default function ConnectionsPage({ connections, reload, openWizard, onTools, channels }: {
+export default function ConnectionsPage({ connections, reload, openWizard, onTools, channels, own }: {
   connections: Connection[]; reload: () => Promise<void>; openWizard: (k: WizardKind) => void; onTools: (c?: Connection) => void;
-  channels?: ReactNode;
+  channels?: ReactNode; own?: boolean;   // own: a teammate's page, with only the accounts they connect themselves
 }) {
+  if (own) return <OwnConnections connections={connections} reload={reload} openWizard={openWizard} />;
   const connected = connections.filter((c) => c.state === "connected");
   const ready = connected.reduce((n, c) => n + c.tools.filter((t) => t.enabled).length, 0);
   const attention = connections.filter((c) => ["needs_reauth", "needs_auth", "error"].includes(c.state)).length;
@@ -44,6 +45,32 @@ export default function ConnectionsPage({ connections, reload, openWizard, onToo
   );
 }
 
+/** A teammate's Connections: their own Google and Notion. What they connect here is theirs alone; Donna uses it only in their own chat. */
+function OwnConnections({ connections, reload, openWizard }: { connections: Connection[]; reload: () => Promise<void>; openWizard: (k: WizardKind) => void }) {
+  const connected = connections.filter((c) => c.state === "connected").length;
+  return (
+    <div className="page">
+      <div className="phead">
+        <div>
+          <span className="eyebrow"><span className="sq">■</span> Your accounts</span>
+          <h1>Connections</h1>
+          <p>Connect your own Gmail, Calendar, Drive and Notion. Only you use them: Donna reads and writes there in your chats, asks before she sends,
+            changes or deletes anything, and nobody else on the team gets them.</p>
+        </div>
+      </div>
+      {!connections.length ? (
+        <div className="card own-none"><Icon name="lock" size={18} /><div><b>Your role doesn't connect accounts</b>
+          <span className="help">Ask the super admin if you need Donna to work with your email, calendar or Notion.</span></div></div>
+      ) : (<>
+        <div className="sec-h"><h2>{connected ? `${connected} of ${connections.length} connected` : "Nothing connected yet"}</h2></div>
+        <div className="cgrid own-grid">
+          {connections.map((c) => <ConnCard key={c.id} c={c} reload={reload} openWizard={openWizard} onTools={() => {}} own />)}
+        </div>
+      </>)}
+    </div>
+  );
+}
+
 function Stat({ label, value, note, warn }: { label: string; value: number; note: string; warn?: boolean }) {
   return (
     <div className="stat"><span className="eyebrow">{label}</span><span className="num">{value}</span>
@@ -51,8 +78,8 @@ function Stat({ label, value, note, warn }: { label: string; value: number; note
   );
 }
 
-function ConnCard({ c, reload, openWizard, onTools }: {
-  c: Connection; reload: () => Promise<void>; openWizard: (k: WizardKind) => void; onTools: () => void;
+function ConnCard({ c, reload, openWizard, onTools, own }: {
+  c: Connection; reload: () => Promise<void>; openWizard: (k: WizardKind) => void; onTools: () => void; own?: boolean;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,8 +98,9 @@ function ConnCard({ c, reload, openWizard, onTools }: {
     }
   };
   const google = c.setup === "google";
-  const toggleable = c.state === "connected" || c.state === "off";
+  const toggleable = !own && (c.state === "connected" || c.state === "off");
   const auth = c.auth_state ?? c.state;
+  const waits = own && google && auth === "not_set_up";   // the workspace's Google sign-in isn't set up: only the super admin can
 
   let actions: ReactNode = null;
   if (confirm) {
@@ -88,10 +116,12 @@ function ConnCard({ c, reload, openWizard, onTools }: {
         }}>{c.kind === "mcp" ? "Remove" : "Disconnect"}</button>
       </>
     );
+  } else if (waits) {
+    actions = null;
   } else if (auth === "not_set_up" || auth === "needs_auth") {
     actions = <button className="btn btn-primary btn-sm" onClick={() => openWizard(c.setup as WizardKind)}>{auth === "needs_auth" ? "Sign in" : "Connect"}</button>;
   } else if (auth === "needs_reauth") {
-    actions = REMOTE ? <button className="btn btn-primary btn-sm" onClick={() => openWizard("google")}>Re-authorize</button> : (
+    actions = REMOTE || own ? <button className="btn btn-primary btn-sm" onClick={() => openWizard("google")}>Re-authorize</button> : (
       <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => {
         toast("Finish signing in on the Google tab that just opened.");
         act("reauth", api.authorizeGoogle, "Google re-authorized.");
@@ -112,7 +142,7 @@ function ConnCard({ c, reload, openWizard, onTools }: {
   } else {
     actions = (
       <>
-        <button className="btn btn-ghost btn-sm" onClick={onTools}>Tools</button>
+        {!own && <button className="btn btn-ghost btn-sm" onClick={onTools}>Tools</button>}
         {google && c.state === "connected" && (
           <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => act("test", async () => {
             const r = await api.testGoogle();
@@ -145,7 +175,7 @@ function ConnCard({ c, reload, openWizard, onTools }: {
       </div>
       <p className="cc-note">{c.detail || NOTES[c.state] || ""}</p>
       <div className="cc-foot">
-        <span className="count">{enabledCount} of {c.tools.length} tools on</span>
+        <span className="count">{own ? `${c.tools.length} tools` : `${enabledCount} of ${c.tools.length} tools on`}</span>
         {actions}
         {toggleable && !confirm && (
           <Switch checked={c.state !== "off"} label={`Turn ${c.name} ${c.state === "off" ? "on" : "off"}`} disabled={!!busy}
@@ -209,25 +239,27 @@ export function ToolsDialog({ open, connections, only, onClose, reload }: {
 }
 
 /* ============================================================================ wizard frame */
-function Wizard({ eyebrow, title, steps, index, onBack, onNext, nextLabel, canNext, busy, onClose, children }: {
+function Wizard({ eyebrow, title, steps, index, onBack, onNext, nextLabel, canNext, busy, onClose, children, first = 0 }: {
   eyebrow: string; title: string; steps: string[]; index: number; onBack: () => void; onNext: () => void;
   nextLabel: string; canNext: boolean; busy?: boolean; onClose: () => void; children: ReactNode;
+  first?: number;   // the first step this person does (a teammate starts at Google's sign-in: the client is the workspace's)
 }) {
+  const shown = steps.slice(first);
   return (
     <Dialog open onClose={onClose} labelledBy="wz-title">
       <div className="dlg">
         <DialogHead id="wz-title" eyebrow={eyebrow} title={title} onClose={onClose} />
         <ol className="stepper">
-          {steps.map((s, k) => (
+          {shown.map((s, n) => { const k = n + first; return (
             <li key={s} className={k < index ? "done" : k === index ? "cur" : ""} aria-current={k === index ? "step" : undefined}>
-              <span className="bar" /><span className="sl">{String(k + 1).padStart(2, "0")} {s}</span>
+              <span className="bar" /><span className="sl">{String(n + 1).padStart(2, "0")} {s}</span>
             </li>
-          ))}
+          ); })}
         </ol>
         <div className="dlg-body">{children}</div>
         <div className="dlg-foot">
-          <span className="meta grow">Step {index + 1} of {steps.length}</span>
-          <button className="btn btn-ghost" onClick={onBack} disabled={index === 0 || busy}>Back</button>
+          <span className="meta grow">Step {index - first + 1} of {shown.length}</span>
+          <button className="btn btn-ghost" onClick={onBack} disabled={index <= first || busy}>Back</button>
           <button className="btn btn-primary" onClick={onNext} disabled={!canNext || busy}>{nextLabel}</button>
         </div>
       </div>
@@ -246,7 +278,8 @@ const ext = (href: string, label: string) => <a href={href} target="_blank" rel=
 const REMOTE = !["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname);
 
 /* ============================================================================ Google */
-export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; onDone: () => void; onClose: () => void }) {
+export function GoogleWizard({ startAt, onDone, onClose, own }: { startAt: number; onDone: () => void; onClose: () => void; own?: boolean }) {
+  const twoStep = REMOTE || !!own;   // a teammate always signs in from their own browser
   const toast = useToast();
   const [i, setI] = useState(startAt);
   const [checks, setChecks] = useState({ g1: startAt > 0, g2: startAt > 0, g3: startAt > 0, g5: startAt > 0, g4: startAt > 1 });
@@ -278,7 +311,7 @@ export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; on
   const [link, setLink] = useState<{ url: string; lands_on: string } | null>(null);
   const [pasted, setPasted] = useState("");
   const newLink = useCallback(() => api.googleSignInStart().then(setLink).catch((e) => setAuth({ state: "err", text: (e as Error).message })), []);
-  useEffect(() => { if (REMOTE && i === 3 && !link) void newLink(); }, [i, link, newLink]);
+  useEffect(() => { if (twoStep && i === 3 && !link) void newLink(); }, [i, link, newLink, twoStep]);
   const finish = async () => {
     setAuth({ state: "busy" });
     try {
@@ -302,7 +335,7 @@ export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; on
 
   return (
     <Wizard eyebrow="■ Connect // Google" title="Gmail, Calendar + Drive" steps={steps} index={i}
-      onBack={() => setI(i - 1)} onClose={onClose} canNext={!!can} busy={upload.state === "busy" || auth.state === "busy"}
+      onBack={() => setI(i - 1)} onClose={onClose} canNext={!!can} busy={upload.state === "busy" || auth.state === "busy"} first={own ? 3 : 0}
       nextLabel={i === 4 ? "Finish" : "Continue"}
       onNext={() => { if (i < 4) setI(i + 1); else { toast("Google connected. Gmail and Calendar tools are ready."); onDone(); } }}>
       {i === 0 && (<>
@@ -338,12 +371,14 @@ export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; on
         {upload.state === "err" && <Result kind="err"><span className="st-err mono" style={{ fontSize: 12 }}>✕ {upload.text}</span></Result>}
         <span className="help">The client ID and secret are stored in Windows Credential Manager, not in a file.</span>
       </>)}
-      {i === 3 && REMOTE && (<>
+      {i === 3 && twoStep && (<>
         <h3 className="wz-h">Sign in with Google</h3>
-        <p>Donna runs on your server, so you sign in from this browser in two steps.</p>
+        <p>{own ? "Sign in with your own Google account, in two steps. Only you use it; the rest of the team doesn't get your mail or calendar."
+          : "Donna runs on your server, so you sign in from this browser in two steps."}</p>
         <ol className="steps-list gsi">
           <li>
-            <span>Open Google, choose your account and allow everything it lists. If Google says the app isn't verified, click <b>Continue</b>: it's your own app.</span>
+            <span>Open Google, choose your account and allow everything it lists. If Google says the app isn't verified, click <b>Continue</b>: it's {own ? "your team's" : "your"} own app.
+              {own && <> If Google says access is blocked, ask the super admin to add your address as a test user.</>}</span>
             <a className={`btn btn-primary${link && auth.state !== "ok" ? "" : " off"}`} href={link?.url} target="_blank" rel="noopener noreferrer"><Icon name="key" />Open Google sign-in</a>
           </li>
           <li>
@@ -360,10 +395,11 @@ export function GoogleWizard({ startAt, onDone, onClose }: { startAt: number; on
         </ol>
         {auth.state === "ok" && <Result><span className="okline">✓ Signed in as {auth.text}</span></Result>}
         {auth.state === "err" && <Result kind="err"><span className="st-err" style={{ fontSize: 12.5 }}>✕ {auth.text}</span></Result>}
-        <span className="help">Signing in again to allow Google Drive? First enable the {ext("https://console.cloud.google.com/apis/library/drive.googleapis.com", "Google Drive API")} in
-          the same Cloud project. Donna only gets the files she creates, never the rest of your Drive.</span>
+        {own ? <span className="help">Donna only gets the Drive files she creates for you, never the rest of your Drive.</span>
+          : <span className="help">Signing in again to allow Google Drive? First enable the {ext("https://console.cloud.google.com/apis/library/drive.googleapis.com", "Google Drive API")} in
+          the same Cloud project. Donna only gets the files she creates, never the rest of your Drive.</span>}
       </>)}
-      {i === 3 && !REMOTE && (<>
+      {i === 3 && !twoStep && (<>
         <h3 className="wz-h">Sign in with Google</h3>
         <p>Your browser opens Google's consent screen. Choose your account and allow access, then come back here.</p>
         <span className="help">Signing in again to allow Google Drive? First enable the {ext("https://console.cloud.google.com/apis/library/drive.googleapis.com", "Google Drive API")} in

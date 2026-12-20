@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type BoardsHome } from "../api";
 import { Icon } from "../icons";
 import BoardPage from "./Board";
+import MemberBoard from "./MemberBoard";
 import { COVERS } from "./boardArt";
 import { BoardIcon, Cover, dayLabel, MeetingRow, ScheduleMeet } from "./boardKit";
 import { Dialog, DialogHead, Result, useToast } from "./ui";
@@ -22,19 +23,21 @@ export default function BoardsPage({ onTeam, onTasks }: { onTeam: () => void; on
   }, [toast]);
   useEffect(() => { if (!open) load(); }, [open, load]);
 
-  if (open) return <BoardPage id={open} onBack={() => setOpen(null)} onTeam={onTeam} onTasks={onTasks} />;
+  const mine = home?.me?.owner === false;   // a signed-in teammate: their own boards, nothing to create or approve
+  if (open) return mine ? <MemberBoard id={open} onBack={() => setOpen(null)} /> : <BoardPage id={open} onBack={() => setOpen(null)} onTeam={onTeam} onTasks={onTasks} />;
   const list = home?.boards ?? [];
   return (
     <div className="page boards">
       <div className="phead">
         <div>
           <h1>Client boards</h1>
-          <p>One page per client: where the work stands, who is on it, and its meetings. Your team can read and update a board from WhatsApp.</p>
+          <p>{mine ? "The clients you work on: where the work stands, your tasks, the people and the meetings."
+            : "One page per client: where the work stands, who is on it, and its meetings. Your team can read and update a board from WhatsApp."}</p>
         </div>
-        <div className="quick">
+        {!mine && <div className="quick">
           <button className="btn btn-secondary" disabled={!list.length} onClick={() => setMeet(true)}><Icon name="video" />Schedule a Meet</button>
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" />New board</button>
-        </div>
+        </div>}
       </div>
 
       {home === null ? <span className="meta">Loading…</span> : (
@@ -45,7 +48,7 @@ export default function BoardsPage({ onTeam, onTasks }: { onTeam: () => void; on
               <div className="bc-body">
                 <span className="bc-ic"><BoardIcon name={b.name} icon={b.icon} size={40} /></span>
                 <div className="bc-name">{b.name}</div>
-                <div className="bc-tag">{b.tagline || home.templates[b.template]?.label}</div>
+                <div className="bc-tag">{b.tagline || home.templates[b.template]?.label || (b.my_role ? `You are ${home.roles[b.my_role] ?? b.my_role} here` : "")}</div>
                 <div className="dots" aria-hidden="true">
                   {b.stages.map((s, i) => <span key={s} className={i < b.stages.indexOf(b.stage) ? "d" : s === b.stage ? "n" : ""} />)}
                 </div>
@@ -58,7 +61,8 @@ export default function BoardsPage({ onTeam, onTasks }: { onTeam: () => void; on
               </div>
             </button>
           ))}
-          <button className="bcard new" onClick={() => setCreating(true)}><span className="plus"><Icon name="plus" size={18} /></span>New board from a template</button>
+          {!mine && <button className="bcard new" onClick={() => setCreating(true)}><span className="plus"><Icon name="plus" size={18} /></span>New board from a template</button>}
+          {mine && list.length === 0 && <div className="bcard new mb-none"><span className="plus"><Icon name="board" size={18} /></span>You aren't on a client board yet. The super admin adds you to one.</div>}
         </div>
       )}
 
@@ -67,12 +71,12 @@ export default function BoardsPage({ onTeam, onTasks }: { onTeam: () => void; on
           <div className="card">
             <h3>Today · {dayLabel(home.today)}</h3>
             {home.today_meetings.length === 0 ? <p className="meta">No board meetings today.</p>
-              : home.today_meetings.map((m) => <MeetingRow key={m.id} m={m} showBoard showDay={false} onChanged={load} />)}
+              : home.today_meetings.map((m) => <MeetingRow key={m.id} m={m} showBoard showDay={false} onChanged={load} readOnly={mine} />)}
           </div>
           <div className="card">
-            <h3>Waiting for your OK<span className="sp" /><button className="linkbtn" onClick={onTeam}>Open Team</button></h3>
-            {home.waiting.length === 0 ? <p className="meta">Nothing is waiting. Meetings your team asks for on WhatsApp show up here.</p>
-              : home.waiting.map((m) => <MeetingRow key={m.id} m={m} showBoard onChanged={load} />)}
+            <h3>{mine ? "Waiting to be confirmed" : "Waiting for your OK"}<span className="sp" /><button className="linkbtn" onClick={onTeam}>Open Team</button></h3>
+            {home.waiting.length === 0 ? <p className="meta">{mine ? "Nothing is waiting. A meeting you ask for shows up here until it is confirmed." : "Nothing is waiting. Meetings your team asks for on WhatsApp show up here."}</p>
+              : home.waiting.map((m) => <MeetingRow key={m.id} m={m} showBoard onChanged={load} readOnly={mine} />)}
           </div>
         </div>
       )}

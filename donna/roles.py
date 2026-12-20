@@ -62,22 +62,33 @@ RIGHTS: list[dict] = [
     {"key": "group_reminders", "kind": "switch", "group": "Meetings and reminders", "label": "Reminders for a group", "help": ""},
     {"key": "polls", "kind": "switch", "group": "Meetings and reminders", "label": "Polls in a group",
      "help": "Ask Donna to put a question to the group as a poll."},
+    {"key": "web", "kind": "switch", "group": "The web app", "label": "Sign in to the web app",
+     "help": "With a sign-in link from their profile. Off: their sign-in opens nothing."},
+    {"key": "schedule", "kind": "choice", "group": "The web app", "label": "Scheduled tasks they see",
+     "help": "Their own reminders are theirs to change. Other tasks are read-only for them.",
+     "values": {"own": "Their own reminders", "boards": "Also their boards' tasks", "all": "Every task"}},
+    {"key": "connectors", "kind": "switch", "group": "The web app", "label": "Connect their own Gmail, Calendar, Drive and Notion",
+     "help": "Their accounts, used only in their own chats with Donna. Never yours."},
     {"key": "limit", "kind": "number", "group": "Limits", "label": "Messages Donna answers a day",
      "help": "Answers that need the model. Buttons, commands and menus don't count. 0 = menus only.", "min": 0, "max": 1000},
 ]
 BY_KEY = {r["key"]: r for r in RIGHTS}
 # Only the super admin, whatever the table says: shown in the editor as locked rows.
 SUPER_ONLY = ["Scheduled AI tasks", "Your own connectors (Gmail, Notion, expenses): per person, in Contacts",
-              "Add teammates, change roles, connections and settings"]
+              "Inbox, Contacts and Settings in the web app", "Add teammates, change roles, connections and settings"]
 DEFAULTS: dict[str, dict] = {
     "admin": {"boards": "all", "status": True, "private": True, "update": True, "assign": True, "tasks": "board", "manage": True,
-              "free": "all", "ask": True, "evening_ask": True, "meetings": "on", "reminders": True, "group_reminders": True, "polls": True, "limit": 150},
+              "free": "all", "ask": True, "evening_ask": True, "meetings": "on", "reminders": True, "group_reminders": True, "polls": True,
+              "web": True, "schedule": "boards", "connectors": True, "limit": 150},
     "lead": {"boards": "own", "status": True, "private": False, "update": True, "assign": True, "tasks": "board", "manage": False,
-             "free": "all", "ask": True, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "polls": True, "limit": 80},
+             "free": "all", "ask": True, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "polls": True,
+             "web": True, "schedule": "boards", "connectors": True, "limit": 80},
     "member": {"boards": "own", "status": True, "private": False, "update": True, "assign": False, "tasks": "mine", "manage": False,
-               "free": "all", "ask": False, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "polls": True, "limit": 50},
+               "free": "all", "ask": False, "evening_ask": False, "meetings": "approval", "reminders": True, "group_reminders": True, "polls": True,
+               "web": True, "schedule": "own", "connectors": True, "limit": 50},
     "intern": {"boards": "own", "status": True, "private": False, "update": True, "assign": False, "tasks": "mine", "manage": False,
-               "free": "boards", "ask": False, "evening_ask": False, "meetings": "off", "reminders": True, "group_reminders": False, "polls": False, "limit": 20},
+               "free": "boards", "ask": False, "evening_ask": False, "meetings": "off", "reminders": True, "group_reminders": False, "polls": False,
+               "web": True, "schedule": "own", "connectors": False, "limit": 20},
 }
 # A key of boards.CAN (what the menus and tools ask for) → the right that allows it.
 CAN = {

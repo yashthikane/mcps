@@ -70,6 +70,7 @@ WRITES = CONFIRM | {"mark_email", "create_draft", "create_page", "update_page_ti
 # How much of a tool's description the model is sent. Donna's own are written to fit (tests/test_agent_api.py);
 # an added MCP server's can be any length, so they are cut short to protect the 8K tokens a minute.
 BUILTIN_DESCRIPTION, EXTERNAL_DESCRIPTION = 1600, 600
+SCOPE_META = "donna_scope"   # request metadata: whose account a built-in tool call runs as (mcp_instance.Scope)
 # External tools whose names look like writes get the same treatment.
 WRITE_WORDS = re.compile(r"(write|edit|delete|remove|move|rename|commit|push|drop|insert|update|create|send|post|put|exec|run)", re.I)
 
@@ -262,12 +263,17 @@ class MCPHub:
     def find(self, name: str, settings: dict) -> Tool | None:
         return next((t for t in self.enabled_tools(settings) if t.name == name), None)
 
-    async def call(self, tool: Tool, args: dict, timeout: float = 90) -> tuple[bool, str]:
+    async def call(self, tool: Tool, args: dict, timeout: float = 90, scope: str = "") -> tuple[bool, str]:
+        """`scope`: the account whose own secrets a built-in tool uses (a signed-in teammate's web chat); "" is the
+        owner. It travels as request metadata, because the tool runs in the server's own task (mcp_instance.Scope)."""
+        if scope and tool.server != "donna":
+            return False, "Error: this connection belongs to the workspace, not to you."
         client = self.builtin if tool.server == "donna" else (self.external.get(tool.server) or External({})).client
         if client is None:
             return False, "This MCP server isn't running. Restart it in Connections."
         try:
-            res = await client.call_tool(tool.remote, args, timeout=timeout, raise_on_error=False)
+            res = await client.call_tool(tool.remote, args, timeout=timeout, raise_on_error=False,
+                                         **({"meta": {SCOPE_META: scope}} if scope else {}))
         except Exception as e:  # noqa: BLE001
             return False, f"Tool failed: {_short(e)}"
         text = text_of(res)

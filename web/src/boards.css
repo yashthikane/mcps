@@ -593,3 +593,36 @@ dialog.roles-dlg{width:min(940px,calc(100vw - 32px))}
 .mem.grow-row{flex-wrap:wrap}
 .card.grp .gsel{width:100%;order:3}
 .card.grp .gnote{margin-top:10px}
+
+/* ---------------------------------------------------------------- a teammate's view (MemberBoard.tsx, Team, Tasks, Connections) */
+.mb .mb-pp{cursor:default}.mb .mb-pp::after{content:none}
+.mb .mb-ro{padding-left:0;margin-left:0}.mb .mb-ro:hover{background:none}
+.mb .mb-mc{cursor:default}.mb .mb-mc:hover{transform:none;box-shadow:none;border-color:var(--donna-border)}
+.mb .mb-cp{cursor:default}.mb .mb-cp:hover{border-color:var(--donna-border);background:rgba(255,255,255,.025)}
+.mb-can{white-space:normal;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mb-text{margin:0;flex:1;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--donna-text-primary)}
+.mb-text.meta{color:var(--donna-text-muted)}
+.mb-fv{min-width:0;text-align:right;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mb-add{display:grid;grid-template-columns:minmax(0,1fr) 130px 150px auto;gap:8px;padding-top:10px;border-top:1px solid var(--donna-border)}
+.mb-log{display:flex;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--donna-border)}
+.mb-log > :first-child{flex:1;min-width:0}
+.mb-ups{overflow:auto;max-height:330px}
+.mb-ask{display:flex;align-items:center;gap:12px;padding-top:10px;border-top:1px solid var(--donna-border)}
+.mb-ask > span{flex:1;display:grid;gap:2px;font-size:13px}
+.mb-ask b{font-weight:600}
+.mb-ask .input{width:130px;flex:none}
+.mb .bb-cb:disabled{opacity:.45;cursor:default}
+.bcard.new.mb-none{cursor:default;text-align:center;padding:0 22px;line-height:1.5}
+.web-ic{color:var(--donna-accent-bright);background:rgba(168,85,247,.12);border-color:rgba(168,85,247,.3)}
+.tgbox + .tgbox{margin-top:10px}
+.tgbox .lrow .input[type=email]{flex:1;min-width:0}
+.own-rem input[type=datetime-local]{width:210px;flex:none}
+.own-rem .select{width:130px;flex:none}
+.own-none{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;color:var(--donna-text-secondary)}
+.own-none > div{display:grid;gap:3px}
+.own-none b{font-weight:600;color:var(--donna-text-primary)}
+@media (max-width:1000px){.mb-add{grid-template-columns:1fr 1fr}.mb-add > :first-child{grid-column:span 2}}
+@media (max-width:640px){.own-rem input[type=datetime-local],.own-rem .select{width:auto;flex:1 1 140px}}
+.mb .bb-brief{min-height:0}
+.cgrid.own-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:640px){.cgrid.own-grid{grid-template-columns:1fr}}

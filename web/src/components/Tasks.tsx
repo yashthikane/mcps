@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type BoardCard, type Contact, type PermissionMode, type ExecutionStatus, type RecurrenceType, type ScheduledTask, type SchedulerHealth, type TaskInput, type TaskStatus, type TaskType } from "../api";
+import { api, type BoardCard, type Contact, type Me, type PermissionMode, type ExecutionStatus, type RecurrenceType, type ScheduledTask, type SchedulerHealth, type TaskInput, type TaskStatus, type TaskType } from "../api";
 import { Icon } from "../icons";
 import { BoardIcon } from "./boardKit";
 import { MODES } from "./Chat";
@@ -65,10 +65,149 @@ function localInput(date: Date, tz: string): string {
 }
 
 /* ------------------------------------------------------------------ page */
-export default function TasksPage({ defaultTimezone, newSignal, onOpenConversation, automationsOff, onAsk, client: startClient = "" }: {
+interface PageProps {
   defaultTimezone: string; newSignal: number; onOpenConversation: (id: string) => void; automationsOff?: boolean; onAsk?: (text: string) => void;
   client?: string;   // a client board's id: open with only its tasks
-}) {
+  me?: Me | null;    // a signed-in teammate: their own reminders, and what their role lets them see of the rest
+}
+export default function TasksPage(p: PageProps) {
+  return p.me ? <OwnTasks me={p.me} defaultTimezone={p.defaultTimezone} newSignal={p.newSignal} /> : <AllTasks {...p} />;
+}
+
+/* ------------------------------------------------------------------ a teammate's page: reminders to themselves */
+const REPEATS = ["Once", "Every day", "Every week"] as const;
+
+function OwnTasks({ me, defaultTimezone, newSignal }: { me: Me; defaultTimezone: string; newSignal: number }) {
+  const toast = useToast();
+  const tz = defaultTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const [tasks, setTasks] = useState<ScheduledTask[] | null>(null);
+  const [health, setHealth] = useState<SchedulerHealth | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [boards, setBoards] = useState<BoardCard[]>([]);
+  const [f, setF] = useState(() => ({ text: "", at: localInput(new Date(Math.ceil((Date.now() + 30 * 60000) / 900000) * 900000), tz), repeat: "Once" as typeof REPEATS[number] }));
+  const [saving, setSaving] = useState(false);
+  const [focus, setFocus] = useState(0);
+  const may = !!me.rights?.reminders;
+  useEffect(() => { api.boards().then((h) => setBoards(h.boards)).catch(() => {}); }, []);
+  useEffect(() => { if (newSignal) setFocus(newSignal); }, [newSignal]);
+  const load = useCallback(async () => {
+    api.schedulerHealth().then(setHealth).catch(() => {});
+    try { setTasks(await api.tasks()); setError(null); } catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);
+    return () => clearInterval(timer);
+  }, [load]);
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    try { const r = await fn(); const w = (r as ScheduledTask | undefined)?.warning; toast(w || ok, w ? "warn" : "ok"); } catch (e) { toast((e as Error).message, "err"); }
+    load();
+  };
+  const add = async () => {
+    const [, time = "09:00"] = f.at.split("T"), [h, m] = time.split(":").map(Number);
+    const weekday = new Date(`${f.at.split("T")[0]}T12:00:00Z`).getUTCDay();
+    setSaving(true);
+    await act(() => api.createTask({ title: f.text.trim(), type: "reminder", timezone: tz, run_at: f.at,
+      recurrence_type: f.repeat === "Once" ? "once" : "cron", recurrence_rule: f.repeat === "Once" ? null : `${m} ${h} * * ${f.repeat === "Every day" ? "*" : weekday}` }),
+      "Reminder set. Donna will message you.");
+    setF((x) => ({ ...x, text: "" }));
+    setSaving(false);
+  };
+
+  const list = tasks ?? [];
+  const mine = list.filter((t) => t.mine), others = list.filter((t) => !t.mine);
+  const active = mine.filter((t) => ["scheduled", "running", "paused"].includes(t.status));
+  const next = active.filter((t) => t.next_run_at && t.status !== "paused").sort((a, b) => a.next_run_at!.localeCompare(b.next_run_at!))[0];
+  const boardOf = (t: ScheduledTask) => boards.find((b) => b.id === t.board_id);
+  const sees = String(me.rights?.schedule ?? "own");
+  return (
+    <div className="page">
+      <div className="phead">
+        <div>
+          <span className="eyebrow"><span className="sq">■</span> Your reminders</span>
+          <h1>Tasks</h1>
+          <p>Reminders to yourself: Donna messages you at the time you set, even when this page is closed.
+            {sees === "own" ? "" : sees === "boards" ? " You also see what is scheduled for your client boards." : " You also see everything scheduled in the workspace."}</p>
+        </div>
+      </div>
+      {health && !health.ok && (
+        <div className="card sched-health" role="status"><Icon name="alert" />
+          <div className="grow"><b>Scheduling isn't fully running.</b><span className="help">Reminders you already set are kept and sent once it's back. Tell the super admin.</span></div>
+          <button className="btn btn-secondary btn-sm" onClick={load}><Icon name="refresh" />Retry</button></div>
+      )}
+      <div className="stat-row">
+        <Stat label="Your reminders" value={String(active.length)} note={`${mine.length} in total`} />
+        <Stat label="Next" value={next ? relative(next.next_run_at) : "—"} note={next ? next.title : "nothing set"} />
+        <Stat label="Repeating" value={String(active.filter((t) => t.recurrence_type !== "once").length)} note="every day or week" />
+        <Stat label={sees === "all" ? "In the workspace" : "On your boards"} value={sees === "own" ? "—" : String(others.length)} note={sees === "own" ? "your role shows only yours" : "you can read these"} />
+      </div>
+
+      {may ? (
+        <form className="card task-say own-rem" onSubmit={(e) => { e.preventDefault(); if (f.text.trim() && f.at) add(); }}>
+          <Icon name="clock" size={16} />
+          <input className="input grow" key={focus} autoFocus={focus > 0} value={f.text} maxLength={200} aria-label="What to remind you about" placeholder="Remind me to… send the quote to the clinic"
+            onChange={(e) => setF({ ...f, text: e.target.value })} />
+          <input className="input" type="datetime-local" value={f.at} aria-label="When" onChange={(e) => setF({ ...f, at: e.target.value })} />
+          <select className="select" value={f.repeat} aria-label="Repeat" onChange={(e) => setF({ ...f, repeat: e.target.value as typeof REPEATS[number] })}>
+            {REPEATS.map((r) => <option key={r}>{r}</option>)}</select>
+          <button className="btn btn-primary" disabled={saving || !f.text.trim() || !f.at}>Set reminder</button>
+        </form>
+      ) : <div className="card tasks-empty"><Icon name="lock" size={18} /><p>Your role doesn't set reminders. Ask the super admin if you need them.</p></div>}
+
+      <div className="sec-h"><h2>Your reminders</h2></div>
+      {error && !tasks ? <Result kind="err">Scheduling isn't running right now, so reminders can't be shown or set. Tell the super admin.</Result>
+        : tasks === null ? <span className="meta">Loading…</span> : mine.length === 0 ? (
+        <div className="card tasks-empty"><Icon name="clock" size={20} /><p>No reminders yet. Set one above, or ask Donna in chat: <i>“remind me at 6 pm to call the client”</i>.</p></div>
+      ) : (
+        <div className="tlist">{mine.map((t) => <OwnRow key={t.id} t={t} board={boardOf(t)} act={act} />)}</div>
+      )}
+      {others.length > 0 && (<>
+        <div className="sec-h"><h2>{sees === "all" ? "Scheduled in the workspace" : "Scheduled for your boards"}</h2><span className="sp" /><span className="meta">read only</span></div>
+        <div className="tlist">{others.map((t) => <OwnRow key={t.id} t={t} board={boardOf(t)} act={act} />)}</div>
+      </>)}
+    </div>
+  );
+}
+
+function OwnRow({ t, board, act }: { t: ScheduledTask; board?: BoardCard; act: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const live = t.status === "scheduled" || t.status === "running";
+  return (
+    <article className="card trow">
+      <div className="trow-main">
+        <span className="cc-ic"><Icon name={t.type === "ai_task" ? "spark" : "clock"} size={16} /></span>
+        <div className="trow-title">
+          <b>{t.title}{!t.mine && <span className={`pill ${t.type === "ai_task" ? "ok" : "off"}`}>{t.type === "ai_task" ? "AI task" : "Reminder"}</span>}
+            {board && <span className="client-tag"><BoardIcon name={board.name} icon={board.icon} size={16} />{board.name}</span>}</b>
+          <span className="meta">{describeRule(t)} · {t.timezone}</span>
+        </div>
+        <div className="trow-next">
+          <span className="eyebrow">Next</span>
+          <span className="mono">{t.status === "paused" ? "paused" : fmtWhen(t.next_run_at, t.timezone)}</span>
+          {t.next_run_at && t.status !== "paused" && <span className="meta">{relative(t.next_run_at)}</span>}
+        </div>
+        <Pill map={TASK_PILL} s={t.status} />
+      </div>
+      {t.mine && (
+        <div className="trow-actions">
+          {live && [15, 60].map((m) => (
+            <button key={m} className="btn btn-ghost btn-sm" onClick={() => act(() => api.snoozeTask(t.id, m), `Snoozed ${m < 60 ? `${m} min` : "1 hour"}.`)}>+{m < 60 ? `${m}m` : "1h"}</button>))}
+          {live && <button className="btn btn-ghost btn-sm" onClick={() => act(() => api.taskAction(t.id, "pause"), "Paused.")}>Pause</button>}
+          {t.status === "paused" && <button className="btn btn-ghost btn-sm" onClick={() => act(() => api.taskAction(t.id, "resume"), "Resumed.")}>Resume</button>}
+          {(live || t.status === "paused") && <button className="btn btn-ghost btn-sm" onClick={() => act(() => api.taskAction(t.id, "cancel"), "Cancelled.")}>Cancel</button>}
+          <span className="grow" />
+          {confirmDelete ? (<>
+            <span className="help">Delete it?</span>
+            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(false)}>Keep</button>
+            <button className="btn btn-danger btn-sm" onClick={() => act(() => api.deleteTask(t.id), "Deleted.")}>Delete</button>
+          </>) : <button className="btn btn-ghost btn-icon btn-sm" aria-label={`Delete ${t.title}`} onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function AllTasks({ defaultTimezone, newSignal, onOpenConversation, automationsOff, onAsk, client: startClient = "" }: PageProps) {
   const toast = useToast();
   const [tasks, setTasks] = useState<ScheduledTask[] | null>(null);
   const [health, setHealth] = useState<SchedulerHealth | null>(null);

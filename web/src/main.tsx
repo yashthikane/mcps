@@ -13,12 +13,13 @@ import "./donna.css";
 import "./wa.css";
 import "./boards.css";
 import App from "./App";
+import AuthGate from "./components/Auth";
 import { ToastProvider } from "./components/ui";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ToastProvider>
-      <App />
+      <AuthGate>{(me, signOut) => <App key={me?.id ?? "local"} me={me} onSignOut={signOut} />}</AuthGate>
     </ToastProvider>
   </StrictMode>,
 );

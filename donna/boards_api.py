@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import audit, boards, contacts, groups, identity, roles, team_loop
+from . import audit, auth, boards, contacts, groups, identity, member_web, roles, team_loop
 from .channels.base import ChannelError
 
 router = APIRouter(prefix="/api/v1")
@@ -21,6 +21,19 @@ def S(request: Request):
 
 def T(request: Request) -> team_loop.TeamLoop:
     return request.app.state.team
+
+
+def M(request: Request) -> auth.Member | None:
+    """The signed-in teammate behind this request (None: the owner, who may do everything). Every route a teammate
+    can reach (auth.MEMBER_ROUTES) asks member_web what they may see and do."""
+    return getattr(request.state, "member", None)
+
+
+async def _tell_owner(request: Request, title: str, body: str = "") -> None:
+    try:
+        await request.app.state.channels.notify_owner(title, body, chat=False)
+    except Exception:  # noqa: BLE001 - a notice, never the reason an action fails
+        pass
 
 
 def _try(fn, *args, **kwargs):
@@ -78,12 +91,19 @@ def team(request: Request, day: str = ""):
         out = T(request).overview(day)
     except ValueError as e:
         raise HTTPException(400, "day must be YYYY-MM-DD") from e
+    if member := M(request):
+        return member_web.team_view(store, member, out)
     member_ids = {m["contact_id"] for m in out["team"]}
     table = roles.table(settings)
     for m in out["team"]:   # what the role comes to for this person, and how they reach Donna
         mine = roles.rights(store, m["contact_id"]) or {}
         m.update(role_label=roles.role_label(m["role"]), limit=mine.get("limit", 0), used_today=roles.used_today(store, m["contact_id"]),
-                 invite_expires=roles.pending_invite(store, m["contact_id"]), can=roles.words(store, m["contact_id"]))
+                 invite_expires=roles.pending_invite(store, m["contact_id"]), can=roles.words(store, m["contact_id"]),
+                 web=auth.state(store, m["contact_id"]))
+    mine_login = auth.owner(store)
+    out["login"] = {"enabled": auth.enabled(store), "email": mine_login["email"] if mine_login else ""}
+    name = identity.owner_name(store.settings(), store)
+    out["owner_name"] = "" if name == "the owner" else name
     owner = contacts.owner(store)
     out["roles"] = [{"id": r, "label": label, "help": roles.ROLE_HELP[r]} for r, label in roles.ROLES.items()]
     out["rights"] = roles.RIGHTS
@@ -168,6 +188,36 @@ def invite_member(contact_id: str, request: Request):
     return _link(request, contact_id, "member")
 
 
+class WebInviteIn(BaseModel):
+    email: str = ""
+
+
+@router.post("/team/members/{contact_id}/web-invite")
+def web_invite(contact_id: str, body: WebInviteIn, request: Request):
+    """A one-time link where this teammate chooses a password for the web app (for someone who has one: a reset)."""
+    store = S(request)
+    if not auth.owner(store):
+        raise HTTPException(400, "Create your own sign-in first (Team → Web app): until then the web app has no sign-in at all.")
+    try:
+        made = auth.invite(store, contact_id, body.email)
+    except auth.AuthError as e:
+        raise HTTPException(e.status, str(e)) from e
+    audit.record(store, "owner", "auth.invite", contact_id)
+    from .app import public_base   # the app imports this module
+    return {"link": f"{public_base(request)}/?invite={made['code']}", "expires_at": made["expires_at"], "email": made["account"]["email"],
+            "web": auth.state(store, contact_id)}
+
+
+@router.delete("/team/members/{contact_id}/web-access")
+def web_remove(contact_id: str, request: Request):
+    """Take their sign-in away: they are signed out everywhere and what they connected is forgotten."""
+    store = S(request)
+    if acct := auth.for_contact(store, contact_id):
+        auth.remove(store, acct["id"])
+        audit.record(store, "owner", "auth.remove", contact_id)
+    return {"ok": True}
+
+
 @router.post("/team/owner-link")
 def owner_link(request: Request):
     """Your own one-time link: opening it makes that Telegram account the super admin's."""
@@ -240,6 +290,8 @@ def put_group_memory(body: GroupMemoryIn, request: Request):
 
 @router.delete("/team/members/{contact_id}")
 def delete_member(contact_id: str, request: Request):
+    if acct := auth.for_contact(S(request), contact_id):   # off the team: no sign-in either
+        auth.remove(S(request), acct["id"])
     boards.remove_member(S(request), contact_id)
     audit.record(S(request), "owner", "team.member.remove", contact_id)
     return {"ok": True}
@@ -276,6 +328,8 @@ class AvailabilityIn(BaseModel):
 def set_availability(body: AvailabilityIn, request: Request):
     """Enter someone's free time yourself (they told you on a call): the same words they would type."""
     store = S(request)
+    if (member := M(request)) and body.contact_id != member.id:
+        raise HTTPException(403, "You can only set your own free time.")
     if not boards.member(store, body.contact_id):
         raise HTTPException(404, "That person isn't a team member.")
     slots = boards.parse_times(body.text)
@@ -326,10 +380,12 @@ def list_boards(request: Request, archived: bool = False):
     store = S(request)
     settings = store.settings()
     today = boards.today(settings).isoformat()
-    return {"boards": boards.list_all(store, archived), "templates": boards.TEMPLATES, "covers": list(boards.ART_COVERS),
-            "roles": boards.ROLES, "today": today,
+    member = M(request)
+    home = {"boards": boards.list_all(store, archived and not member), "templates": boards.TEMPLATES, "covers": list(boards.ART_COVERS),
+            "roles": boards.ROLES, "today": today, "me": {"owner": True},
             "today_meetings": boards.meetings(store, day=today, statuses=("booked", "suggested")),
             "waiting": boards.meetings(store, start_day=today, statuses=("suggested",))}
+    return member_web.boards_home(store, member, home) if member else home
 
 
 @router.post("/boards")
@@ -342,8 +398,14 @@ def create_board(body: BoardIn, request: Request):
 @router.get("/boards/{board_id}")
 def get_board(board_id: str, request: Request):
     store = S(request)
+    member = M(request)
+    if member:
+        member_web.board_for(store, member, board_id)
     out = _try(boards.full, store, board_id)
     out["today"] = boards.today(store.settings()).isoformat()
+    if member:
+        return member_web.board_page(store, member, out)
+    out["me"] = {"owner": True}
     on_board = {p["contact_id"] for p in out["people"] if p["kind"] == "team"}
     out["team"] = [m for m in boards.members(store) if m["contact_id"] not in on_board]   # who can still be added
     out["hints"] = boards.rule_suggestions(store, out) if not out["suggestions"] else []
@@ -352,7 +414,19 @@ def get_board(board_id: str, request: Request):
 
 @router.patch("/boards/{board_id}")
 def patch_board(board_id: str, body: BoardPatch, request: Request):
-    return _try(boards.update, S(request), board_id, body.model_dump(exclude_none=True))
+    store, patch = S(request), body.model_dump(exclude_none=True)
+    if member := M(request):   # a teammate: the stage, and the board's own evening ask, each by its right. Nothing else.
+        b = member_web.board_for(store, member, board_id)
+        if not patch or set(patch) - {"stage", "ask_time"}:
+            raise HTTPException(403, "Only the super admin can change this part of a board.")
+        if "stage" in patch:
+            member_web.need(store, member, b, "stage", "move the stage")
+        if "ask_time" in patch:
+            member_web.need(store, member, b, "daily_ask", "set the evening ask")
+        _try(boards.update, store, board_id, patch, member.name)
+        audit.record(store, f"contact:{member.id}", "board.update", board_id, where="web", **patch)
+        return member_web.board_page(store, member, {**boards.full(store, board_id), "today": boards.today(store.settings()).isoformat()})
+    return _try(boards.update, store, board_id, patch)
 
 
 @router.delete("/boards/{board_id}")
@@ -401,6 +475,17 @@ class PersonPatch(BaseModel):
 async def add_person(board_id: str, body: PersonIn, request: Request):
     """Add an existing team member to the board (contact_id + role), or a client person (name, email, phone)."""
     store = S(request)
+    if member := M(request):   # a teammate who manages the board: an existing team member, as a member
+        b = member_web.board_for(store, member, board_id)
+        member_web.need(store, member, b, "add_member", "add people")
+        if not body.contact_id:
+            raise HTTPException(403, "Only the super admin adds client people.")
+        _try(boards.add_team_person, store, board_id, body.contact_id, "member", member.name)
+        if body.invite:
+            await T(request).invite(board_id, body.contact_id, by=member.name)
+        audit.record(store, f"contact:{member.id}", "board.add_person", board_id, where="web", who=body.contact_id)
+        await _tell_owner(request, f"{member.name} added someone to {b['name']}")
+        return member_web.board_page(store, member, {**boards.full(store, board_id), "today": ""})["people"]
     if body.contact_id:
         _try(boards.add_team_person, store, board_id, body.contact_id, body.role)
         if body.invite:   # the person is on the board either way; a message that didn't go out shows as "not told yet"
@@ -414,6 +499,8 @@ async def add_person(board_id: str, body: PersonIn, request: Request):
 async def ask_board_now(board_id: str, request: Request):
     """Ask this board's team now when they are free tomorrow (those who answered already aren't asked again)."""
     _try(boards.need, S(request), board_id)
+    if member := M(request):
+        member_web.need(S(request), member, member_web.board_for(S(request), member, board_id), "ask", "ask the team when they are free")
     return await T(request).ask_board(board_id)
 
 
@@ -453,6 +540,12 @@ def add_entry(board_id: str, body: EntryIn, request: Request):
     _try(boards.need, store, board_id)
     if body.kind not in ("update", "decision", "note", "meeting"):
         raise HTTPException(400, "kind must be update, decision, note or meeting")
+    if member := M(request):
+        b = member_web.board_for(store, member, board_id)
+        member_web.need(store, member, b, "log", "post updates")
+        entry = _try(boards.add_entry, store, board_id, body.text, body.kind if body.kind != "meeting" else "note", member.name, "web")
+        audit.record(store, f"contact:{member.id}", "board.entry", board_id, where="web")
+        return entry
     return _try(boards.add_entry, store, board_id, body.text, body.kind, "You", "notes" if body.kind == "meeting" else "web")
 
 
@@ -477,20 +570,48 @@ class ItemPatch(BaseModel):
 
 @router.post("/boards/{board_id}/items")
 def add_item(board_id: str, body: ItemIn, request: Request):
-    _try(boards.need, S(request), board_id)
-    return _try(boards.add_item, S(request), board_id, body.text, body.assignee, body.due)
+    store = S(request)
+    _try(boards.need, store, board_id)
+    if member := M(request):
+        b = member_web.board_for(store, member, board_id)
+        member_web.need(store, member, b, "add_task", "add tasks")
+        item = _try(boards.add_item, store, board_id, body.text, member_web.assignee(store, member, b, body.assignee), body.due)
+        audit.record(store, f"contact:{member.id}", "board.task", board_id, where="web", did="add", task=item["id"])
+        return item
+    return _try(boards.add_item, store, board_id, body.text, body.assignee, body.due)
 
 
 @router.patch("/boards/{board_id}/items/{item_id}")
 def patch_item(board_id: str, item_id: int, body: ItemPatch, request: Request):
-    _try(boards.update_item, S(request), board_id, item_id, body.model_dump(exclude_none=True))
-    return boards.items(S(request), board_id)
+    store, patch = S(request), body.model_dump(exclude_none=True)
+    if member := M(request):   # ticking off needs "update"; changing the words, the person or the day needs "assign"
+        b = member_web.board_for(store, member, board_id)
+        member_web.item_for(store, member, b, item_id)
+        if "done" in patch:
+            member_web.need(store, member, b, "task_done", "tick off tasks")
+        if set(patch) - {"done"}:
+            member_web.need(store, member, b, "add_task", "change tasks")
+        if "assignee" in patch:
+            patch["assignee"] = member_web.assignee(store, member, b, patch["assignee"])
+        _try(boards.update_item, store, board_id, item_id, patch)
+        audit.record(store, f"contact:{member.id}", "board.task", board_id, where="web", did="change", task=item_id)
+        return roles.visible_tasks(store, member.id, b, boards.items(store, board_id))
+    _try(boards.update_item, store, board_id, item_id, patch)
+    return boards.items(store, board_id)
 
 
 @router.delete("/boards/{board_id}/items/{item_id}")
 def delete_item(board_id: str, item_id: int, request: Request):
-    boards.delete_item(S(request), board_id, item_id)
-    return boards.items(S(request), board_id)
+    store = S(request)
+    if member := M(request):
+        b = member_web.board_for(store, member, board_id)
+        member_web.item_for(store, member, b, item_id)
+        member_web.need(store, member, b, "add_task", "remove tasks")
+        boards.delete_item(store, board_id, item_id)
+        audit.record(store, f"contact:{member.id}", "board.task", board_id, where="web", did="remove", task=item_id)
+        return roles.visible_tasks(store, member.id, b, boards.items(store, board_id))
+    boards.delete_item(store, board_id, item_id)
+    return boards.items(store, board_id)
 
 
 @router.post("/boards/{board_id}/suggestions/refresh")
@@ -529,14 +650,30 @@ class BookIn(BaseModel):
 
 @router.get("/meetings")
 def list_meetings(request: Request, start: str = "", end: str = "", board_id: str = ""):
-    return boards.meetings(S(request), board_id=board_id or None, start_day=start or None, end_day=end or None,
+    rows = boards.meetings(S(request), board_id=board_id or None, start_day=start or None, end_day=end or None,
                            statuses=("suggested", "booked", "done"))
+    if member := M(request):   # only their boards' meetings
+        mine = {b["id"] for b in roles.boards_of(S(request), member.id)} if member.rights["status"] else set()
+        return [member_web._meeting(m, member_web._owner(store)) for m in rows if m["board_id"] in mine]
+    return rows
 
 
 @router.post("/boards/{board_id}/meetings")
 async def create_meeting(board_id: str, body: MeetingIn, request: Request):
     store = S(request)
     _try(boards.need, store, board_id)
+    if member := M(request):   # like asking Donna on Telegram: an admin's is booked with the team, anyone else's waits for the owner
+        b = member_web.board_for(store, member, board_id)
+        member_web.need(store, member, b, "schedule", "ask for meetings")
+        try:
+            res = await T(request).request_meeting(member.contact, b, body.title.strip()[:120], body.day, body.minutes, body.start)
+        except boards.BoardError as e:
+            raise HTTPException(400, str(e)) from e
+        audit.record(store, f"contact:{member.id}", "board.meeting", board_id, where="web", meeting=res["meeting"]["id"])
+        owner = identity.owner_name(store.settings(), store)
+        return {"ok": True, "meeting": member_web._meeting(res["meeting"], owner),
+                "message": "Booked. Everyone on the board was sent the link." if res["booked"]
+                else f"Requested for {res['when']}. It waits for {owner} to confirm; everyone gets the link then."}
     if body.people is None:
         attendees = boards.default_attendees(store, board_id, body.with_client)
     else:

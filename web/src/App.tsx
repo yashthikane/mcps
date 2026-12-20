@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, streamChat, type Availability, type PermissionMode, type Connection, type Conversation, type Health, type InboxCounts, type Message, type Settings, type ToolEvent } from "./api";
+import { api, streamChat, type Availability, type PermissionMode, type Connection, type Conversation, type Health, type InboxCounts, type Me, type Message, type Settings, type ToolEvent } from "./api";
 import { Icon } from "./icons";
 import Chat, { MODES, type Live } from "./components/Chat";
+import { AccountCard } from "./components/Auth";
 import { StatusCard, StatusPill } from "./components/Availability";
 import ChannelsSection from "./components/Channels";
 import ContactsPage from "./components/Contacts";
@@ -17,9 +18,17 @@ import Sidebar, { APPS, type View } from "./components/Sidebar";
 import { useToast } from "./components/ui";
 
 const narrow = () => window.matchMedia("(max-width:860px)").matches;
+/** The command palette for a teammate: these commands, each only when the app it opens ("" = always) is one of theirs. */
+const MEMBER_COMMANDS: Record<string, string> = { new: "", search: "", chat: "", "mode-plan": "", "mode-manual": "", sidebar: "",
+  boards: "boards", team: "team", tasks: "tasks", conn: "connections", google: "connections", notion: "connections" };
 
-export default function App() {
+/** `me`: who is signed in. null = no sign-in is set up (Donna on one computer): the super admin, as before.
+ *  A teammate (`member`) gets the apps their role allows, their own chats, and no owner-only calls. */
+export default function App({ me, onSignOut }: { me: Me | null; onSignOut: () => void }) {
   const toast = useToast();
+  const member = !!me && !me.is_owner;
+  const apps = useMemo(() => APPS.filter((a) => !me || me.apps.includes(a.id)), [me]);
+  const [ownMode, setOwnMode] = useState<PermissionMode>(() => (localStorage.getItem("donna.mode") === "plan" ? "plan" : "manual"));
   const [view, setView] = useState<View>("chat");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -46,10 +55,11 @@ export default function App() {
 
   /* ------------------------------------------------------------------ loading */
   const refreshAvailability = useCallback(async () => {
+    if (member) return;   // the status is the super admin's own
     try { setAvail(await api.availability()); } catch { /* the card shows "Loading…" until the API answers */ }
     // "donna off" sent from the phone flips the same switch: keep the top-bar button in step
     api.settings().then((s) => setSettings((cur) => (cur && cur.messaging_enabled !== s.messaging_enabled ? { ...cur, messaging_enabled: s.messaging_enabled } : cur))).catch(() => {});
-  }, []);
+  }, [member]);
   useEffect(() => {  // a status set from the phone or the calendar shows up within a minute
     refreshAvailability();
     const t = setInterval(() => { if (!document.hidden) refreshAvailability(); }, 60000);
@@ -70,9 +80,9 @@ export default function App() {
     (async () => {
       try {
         let s = await api.settings();
-        if (!s.timezone) s = await api.saveSettings({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
+        if (!member && !s.timezone) s = await api.saveSettings({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
         setSettings(s);
-        if (!s.onboarded) setOnboarding(true);
+        if (!member && !s.onboarded) setOnboarding(true);
       } catch (e) {
         toast((e as Error).message, "err");
       }
@@ -85,7 +95,7 @@ export default function App() {
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
     return () => { clearInterval(t); window.removeEventListener("online", up); window.removeEventListener("offline", down); };
-  }, [reloadConnections, refreshHealth, toast]);
+  }, [reloadConnections, refreshHealth, toast, member]);
 
   useEffect(() => {
     const t = setTimeout(() => reloadConversations(query), query ? 200 : 0);
@@ -94,8 +104,9 @@ export default function App() {
 
   /* Inbox badge: pending approvals and messages waiting for the owner. */
   const refreshCounts = useCallback(async () => {
+    if (member) return;   // the Inbox is the super admin's
     try { setCounts(await api.inboxCounts()); } catch { /* the badge is optional */ }
-  }, []);
+  }, [member]);
   useEffect(() => {
     refreshCounts();
     const t = setInterval(() => { if (!document.hidden) refreshCounts(); }, 20000);
@@ -108,7 +119,7 @@ export default function App() {
   openConvRef.current = openConversation;
   useEffect(() => {
     const poll = async () => {
-      if (document.hidden) return;
+      if (document.hidden || member) return;
       try {
         const notes = await api.notifications();
         if (!notes.length) return;
@@ -125,7 +136,7 @@ export default function App() {
     poll();
     const t = setInterval(poll, 20000);
     return () => clearInterval(t);
-  }, [toast, reloadConversations]);
+  }, [toast, reloadConversations, member]);
 
   useEffect(() => {
     if (!activeId) { setMessages([]); return; }
@@ -193,8 +204,16 @@ export default function App() {
     }
   };
 
-  const mode = settings?.permission_mode ?? "manual";
+  const mode = member ? ownMode : settings?.permission_mode ?? "manual";
   const setMode = (m: PermissionMode) => {
+    if (member) {   // a teammate: Plan or Manual only, kept in this browser. Nothing of theirs runs without their click.
+      const next: PermissionMode = m === "auto" ? (mode === "plan" ? "manual" : "plan") : m;
+      if (next === mode) return;
+      setOwnMode(next);
+      localStorage.setItem("donna.mode", next);
+      toast(MODES.find((x) => x.id === next)!.hint);
+      return;
+    }
     if (m === mode) return;
     setSettings((s) => (s ? { ...s, permission_mode: m } : s));
     api.saveSettings({ permission_mode: m }).catch((e) => toast((e as Error).message, "err"));
@@ -241,6 +260,13 @@ export default function App() {
   const toggleRail = () => setRail((r) => { localStorage.setItem("donna.rail", r ? "0" : "1"); return !r; });
 
   const command = (cmd: string) => {
+    if (member) {   // a teammate: only what their apps cover
+      const app = cmd === "wizard:google" || cmd === "wizard:notion" ? "connections" : cmd === "new" || cmd === "search" ? "chat" : cmd === "new-task" ? "tasks" : cmd;
+      if (!apps.some((a) => a.id === app)) return;
+      if (cmd === "wizard:google" && connections.find((c) => c.id === "gmail")?.auth_state === "not_set_up") {
+        return toast("Google isn't set up for this workspace yet. Ask the super admin.", "warn");
+      }
+    }
     if (cmd.startsWith("wizard:")) return openWizard(cmd.slice(7) as WizardKind);
     switch (cmd) {
       case "new": return newChat();
@@ -279,8 +305,9 @@ export default function App() {
     { id: "sidebar", label: "Collapse or expand the sidebar", icon: "panel", run: toggleRail },
     { id: "export", label: "Export conversations", icon: "download", run: () => { window.location.href = "/api/v1/export"; } },
     { id: "setup", label: "Run first-time setup", icon: "key", run: () => setOnboarding(true) },
+  ].filter((c) => !member || (c.id in MEMBER_COMMANDS && (!MEMBER_COMMANDS[c.id] || apps.some((a) => a.id === MEMBER_COMMANDS[c.id])))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [openWizard, drawer, rail, mode]);
+  [openWizard, drawer, rail, mode, member, apps]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -303,14 +330,17 @@ export default function App() {
   const status: [string, string] = offline ? ["warn", "Offline"] : health?.groq === "ok" ? ["ok", claude ? "Claude · Ready" : "Groq · Online"]
     : health?.groq === "no_key" ? ["warn", claude ? "Claude Code missing" : "No API key"] : health?.groq === "invalid_key" ? ["err", "Key rejected"] : ["off", "Checking…"];
   const [taskClient, setTaskClient] = useState("");   // the client board the Tasks page opens filtered to
-  const go = (v: View) => { setView(v); setDrawer(null); setTaskClient(""); };
+  const go = (v: View) => { if (apps.some((a) => a.id === v)) { setView(v); setDrawer(null); setTaskClient(""); } };
 
   return (
     <div className={`shell${rail ? " rail" : ""}${drawer === "side" ? " side-open" : ""}`}>
       <Sidebar view={view} onHome={newChat} status={status}
         conversations={conversations} activeId={activeId} runningId={live?.conversationId ?? null} query={query}
         usage={health?.usage ?? settings?.usage ?? null} searchRef={searchRef} onQuery={setQuery} onCollapse={toggleRail}
-        statusCard={<StatusCard data={avail} open={statusOpen} onOpen={() => setStatusOpen(true)} onClose={() => setStatusOpen(false)} onSaved={setAvail} />}
+        statusCard={<>
+          {!member && <StatusCard data={avail} open={statusOpen} onOpen={() => setStatusOpen(true)} onClose={() => setStatusOpen(false)} onSaved={setAvail} />}
+          {me && <AccountCard me={me} onSignOut={onSignOut} />}
+        </>}
         onOpen={(id) => { setActiveId(id); setView("chat"); setDrawer(null); }} onNew={newChat}
         onPin={async (c) => { upsertConv(await api.updateConversation(c.id, { pinned: !c.pinned })); }}
         onRename={async (c, title) => { upsertConv(await api.updateConversation(c.id, { title })); }}
@@ -323,15 +353,15 @@ export default function App() {
       <div className="scrim" onClick={() => setDrawer(null)} />
 
       <main className="mainpanel">
-        <TopBar view={view} title={view === "chat" ? active?.title ?? null : null} model={claude ? "Claude Code" : (settings?.model ?? "").split("/").pop() ?? ""}
-          tone={status[0]} rail={rail} messaging={settings ? settings.messaging_enabled : null}
+        <TopBar view={view} title={view === "chat" ? active?.title ?? null : null} model={member ? null : claude ? "Claude Code" : (settings?.model ?? "").split("/").pop() ?? ""}
+          tone={status[0]} rail={rail} messaging={settings && !member ? settings.messaging_enabled : null}
           onMessaging={async (on) => {
             try {
               setSettings(await api.saveSettings({ messaging_enabled: on }));
               toast(on ? "Donna is on: she answers on WhatsApp and Telegram again." : "Donna is off: nothing is answered or sent. Messages are still saved.");
             } catch (e) { toast((e as Error).message, "err"); }
           }}
-          statusPill={<StatusPill data={avail} onClick={() => { if (narrow()) setDrawer("side"); setStatusOpen(true); }} />}
+          statusPill={member ? undefined : <StatusPill data={avail} onClick={() => { if (narrow()) setDrawer("side"); setStatusOpen(true); }} />}
           onMenu={() => setDrawer("side")} onExpand={toggleRail} onModel={() => go("settings")} onPalette={() => setPalette(true)} />
         {offline ? (
           <div className="banner" role="status">
@@ -342,22 +372,22 @@ export default function App() {
           <div className="banner" role="status">
             <Icon name="key" size={15} /><span>{health.groq === "no_key" ? (health.provider === "claude_code" ? "Claude Code isn't installed. Install it, or switch to Groq in Settings."
               : "Add your free Groq API key to start chatting.") : "Groq rejected your API key."}</span>
-            <button className="btn btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={() => go("settings")}>Open Settings</button>
+            {!member && <button className="btn btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={() => go("settings")}>Open Settings</button>}
           </div>
         ) : null}
 
         <section className="view" id="view-chat" hidden={view !== "chat"} aria-label="Chat">
           <Chat conversation={active} messages={messages} live={showLive} connections={connections} blocked={blocked}
             reducedMotion={settings?.reduce_motion ?? false}
-            onSend={send} onStop={stop} onDecide={decide} onCommand={command} mode={mode} onMode={setMode} />
+            onSend={send} onStop={stop} onDecide={decide} onCommand={command} mode={mode} onMode={setMode} own={member} />
         </section>
 
-      {view === "inbox" && (
+      {view === "inbox" && !member && (
         <section className="view scroll" id="view-inbox" aria-label="Inbox">
           <InboxPage onCounts={refreshCounts} />
         </section>
       )}
-      {view === "contacts" && (
+      {view === "contacts" && !member && (
         <section className="view scroll" id="view-contacts" aria-label="Contacts">
           <ContactsPage />
         </section>
@@ -365,7 +395,7 @@ export default function App() {
       {view === "tasks" && (
         <section className="view scroll" id="view-tasks" aria-label="Tasks">
           <TasksPage defaultTimezone={settings?.timezone || "UTC"} newSignal={taskSignal} onOpenConversation={openConversation}
-            automationsOff={settings?.automations_enabled === false} onAsk={askDonna} client={taskClient} />
+            automationsOff={settings?.automations_enabled === false} onAsk={askDonna} client={taskClient} me={member ? me : null} />
         </section>
       )}
       {view === "boards" && (
@@ -375,28 +405,28 @@ export default function App() {
       )}
       {view === "team" && (
         <section className="view scroll" id="view-team" aria-label="Team">
-          <TeamPage onBoards={() => go("boards")} />
+          <TeamPage onBoards={() => go("boards")} me={me} />
         </section>
       )}
       {view === "connections" && (
         <section className="view scroll" id="view-connections" aria-label="Connections">
           <ConnectionsPage connections={connections} reload={reloadConnections} openWizard={openWizard} onTools={(c) => setToolsDlg({ open: true, only: c })}
-            channels={<ChannelsSection />} />
+            channels={member ? undefined : <ChannelsSection />} own={member} />
         </section>
       )}
-      {view === "settings" && settings && (
+      {view === "settings" && settings && !member && (
         <section className="view scroll" id="view-settings" aria-label="Settings">
           <SettingsPage settings={settings} onChange={(s) => { setSettings(s); refreshHealth(); }}
             onWiped={() => { setConversations([]); newChat(); setView("settings"); }} onRunSetup={() => setOnboarding(true)} />
         </section>
       )}
 
-        <AppDock view={view} onView={go} badge={(counts?.approvals ?? 0) + (counts?.escalated ?? 0) + (counts?.requests ?? 0)} />
+        <AppDock apps={apps} view={view} onView={go} badge={(counts?.approvals ?? 0) + (counts?.escalated ?? 0) + (counts?.requests ?? 0)} />
       </main>
 
       <Palette open={palette} commands={commands} onClose={() => setPalette(false)} />
       <ToolsDialog open={toolsDlg.open} only={toolsDlg.only} connections={connections} reload={reloadConnections} onClose={() => setToolsDlg({ open: false })} />
-      {wizard?.kind === "google" && <GoogleWizard startAt={wizard.startAt} onClose={() => { setWizard(null); reloadConnections(); }} onDone={() => { setWizard(null); reloadConnections(); }} />}
+      {wizard?.kind === "google" && <GoogleWizard own={member} startAt={member ? 3 : wizard.startAt} onClose={() => { setWizard(null); reloadConnections(); }} onDone={() => { setWizard(null); reloadConnections(); }} />}
       {wizard?.kind === "notion" && <NotionWizard onClose={() => { setWizard(null); reloadConnections(); }} onDone={() => { setWizard(null); reloadConnections(); }} />}
       {wizard?.kind === "pakka" && <PakkaWizard onClose={() => { setWizard(null); reloadConnections(); }} onDone={() => { setWizard(null); reloadConnections(); }} />}
       {wizard?.kind === "jira" && <JiraWizard startAt={wizard.startAt} onClose={() => { setWizard(null); reloadConnections(); }} onDone={() => { setWizard(null); reloadConnections(); }} />}
@@ -419,10 +449,10 @@ export default function App() {
 }
 
 /** The apps, as icons under the chat box (and under every other page): Chat, Inbox, Contacts, Tasks, Boards, Team… */
-function AppDock({ view, onView, badge }: { view: View; onView: (v: View) => void; badge: number }) {
+function AppDock({ apps, view, onView, badge }: { apps: typeof APPS; view: View; onView: (v: View) => void; badge: number }) {
   return (
     <nav className="appdock" aria-label="Apps">
-      {APPS.map((a) => (
+      {apps.map((a) => (
         <button key={a.id} className={`app a-${a.id}`} aria-current={view === a.id ? "page" : undefined} aria-label={a.label} onClick={() => onView(a.id)}>
           <span className="app-ic"><Icon name={a.icon} size={19} strokeWidth={1.8} /></span>
           <span className="app-tip" aria-hidden="true">{a.label}</span>
@@ -435,7 +465,7 @@ function AppDock({ view, onView, badge }: { view: View; onView: (v: View) => voi
 
 /** Slim bar at the top of the main panel: the model in use (new chat) or the chat title, and the command palette. */
 function TopBar({ view, title, model, tone, rail, messaging, onMessaging, statusPill, onMenu, onExpand, onModel, onPalette }: {
-  view: View; title: string | null; model: string; tone: string; rail: boolean; statusPill?: React.ReactNode;
+  view: View; title: string | null; model: string | null; tone: string; rail: boolean; statusPill?: React.ReactNode;   // model null: not shown (a teammate doesn't choose it)
   messaging: boolean | null; onMessaging: (on: boolean) => void;
   onMenu: () => void; onExpand: () => void; onModel: () => void; onPalette: () => void;
 }) {
@@ -445,7 +475,7 @@ function TopBar({ view, title, model, tone, rail, messaging, onMessaging, status
       {rail && <button className="icon-btn expand-btn" onClick={onExpand} aria-label="Expand sidebar" title="Expand sidebar"><Icon name="panel" size={17} /></button>}
       {view === "chat" && (title
         ? <h1 className="tb-title">{title}</h1>
-        : <button className="tb-pill" onClick={onModel} title="Model · change it in Settings"><span className={`dot ${tone}`} />{model || "Model"}<Icon name="chevdown" size={13} /></button>)}
+        : model !== null && <button className="tb-pill" onClick={onModel} title="Model · change it in Settings"><span className={`dot ${tone}`} />{model || "Model"}<Icon name="chevdown" size={13} /></button>)}
       <span className="tb-sp" />
       {statusPill}
       {messaging !== null && (  // the global switch for WhatsApp/Telegram replies (settings.messaging_enabled)

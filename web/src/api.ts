@@ -53,6 +53,7 @@ export interface Connection {
   detail: string;
   transport?: string;
   tools: ToolInfo[];
+  own?: boolean;   // a teammate's own account (their Gmail, their Notion), not the workspace's
 }
 
 /** An image generation model from the backend registry (donna/images.py). `daily` is an estimate. */
@@ -371,6 +372,7 @@ export interface ScheduledTask {
   last_error?: string | null;
   executions?: TaskExecution[];
   warning?: string | null;
+  mine?: boolean;   // for a signed-in teammate: their own reminder (they may change it); otherwise read-only
 }
 
 /** Create/edit body. run_at is local time without an offset (read in `timezone`). */
@@ -463,6 +465,8 @@ export interface InviteLink { link: string; expires_at: number; bot: string }
 export interface TeamDay extends TeamMember {
   day: string; answered: boolean; asked: boolean; slots: Slot[]; guess: Slot[]; raw: string; text: string;
   role_label: string; limit: number; used_today: number; invite_expires: number | null; can: string;
+  web?: WebAccess;                    // their sign-in for the web app (the super admin's Team page)
+  me?: boolean; shown?: boolean;      // a teammate's Team page: their own line, and whether their role shows this person's free time
 }
 export interface Attendee { contact_id: string; name: string; email: string; kind: "owner" | "team" | "client" }
 export interface BoardMeeting {
@@ -485,14 +489,15 @@ export interface Board {
   about: string; offer: string; context: string;   // the client brief: who they are, what we offer them, context to remember
   ask_time: string; ask_by: string;                 // "HH:MM": Donna asks this board's team each evening when they are free ("" = off)
 }
-export interface BoardCard extends Board { people: number; open_items: number; next_meeting: BoardMeeting | null; last_entry: { text: string; at: number } | null }
+export interface BoardCard extends Board { my_role?: string; people: number; open_items: number; next_meeting: BoardMeeting | null; last_entry: { text: string; at: number } | null }
 export interface BoardFull extends Board {
   people: BoardPerson[]; entries: BoardEntry[]; items: BoardItem[]; meetings: BoardMeeting[]; suggestions: BoardSuggestion[];
   hints: BoardSuggestion[]; team: TeamMember[]; roles: Record<string, string>; today: string;
+  me?: BoardRights; my_role?: string;   // who is looking: the super admin, or a teammate with their role's rights on this board
 }
 export interface BoardsHome {
   boards: BoardCard[]; templates: Record<string, { label: string; stages: string[] }>; covers: string[]; roles: Record<string, string>;
-  today: string; today_meetings: BoardMeeting[]; waiting: BoardMeeting[];
+  today: string; today_meetings: BoardMeeting[]; waiting: BoardMeeting[]; me?: { owner: boolean };
 }
 export interface TeamOverview {
   day: string; label: string; today: string; team: TeamDay[]; meetings: BoardMeeting[]; waiting: BoardMeeting[]; runs: Record<string, number>;
@@ -503,6 +508,10 @@ export interface TeamOverview {
   role_defaults: Record<string, RoleRights>; super_only: string[];
   telegram: { connected: boolean; username: string; owner_linked: boolean }; workspace_name: string; agent_line: string;
   groups: TeamGroup[]; group_memory_days: number; board_options: { id: string; name: string }[];
+  owner_name?: string;
+  login?: { enabled: boolean; email: string };   // the web app's sign-in: on once the super admin has an account
+  /** Set on a teammate's Team page (then most of the above is absent). `free`: whose free time their role shows. */
+  me?: { contact_id: string; role: string; role_label: string; can: string; free: "off" | "boards" | "all"; limit: number; used_today: number };
 }
 /** A group chat Donna is in (donna/groups.py). board_id "" = a team group, not one client's. */
 export interface TeamGroup {
@@ -511,6 +520,20 @@ export interface TeamGroup {
 }
 export interface MeetingResult { ok: boolean; message: string; meeting: BoardMeeting | null }
 
+
+/** Who is signed in. `rights` is a teammate's role (null for the super admin); `apps` are the dock's apps they get. */
+export interface Me { id: string; name: string; email: string; is_owner: boolean; role: string; role_label: string; contact_id: string; rights: RoleRights | null; apps: string[] }
+export interface AuthState { enabled: boolean; me: Me | null }
+/** A teammate's sign-in for the web app, as their profile shows it. */
+export interface WebAccess { email: string; active: boolean; last_login_at: number | null; link_expires: number | null }
+export interface WebInvite { link: string; expires_at: number; email: string; web: WebAccess }
+/** What whoever is signed in may do on one board (the super admin: `{owner: true}`, everything). */
+export interface BoardRights {
+  owner: boolean; contact_id?: string; role_label?: string; private?: boolean; all_tasks?: boolean;
+  log?: boolean; task_done?: boolean; add_task?: boolean; schedule?: boolean; book?: boolean; add_member?: boolean; stage?: boolean;
+  ask?: boolean; daily_ask?: boolean; availability?: boolean;
+}
+export const SIGNED_OUT = "donna:signed-out";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -523,6 +546,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError("Donna's server isn't running. Start it with scripts\\start.ps1.", 0);
   }
+  if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));   // the session ended: back to the sign-in page
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -539,6 +563,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
+  /* signing in */
+  authState: () => request<AuthState>("GET", "/auth/state"),
+  login: (email: string, password: string) => request<AuthState>("POST", "/auth/login", { email, password }),
+  setupLogin: (email: string, name: string, password: string) => request<AuthState>("POST", "/auth/setup", { email, name, password }),
+  loginLink: (code: string) => request<{ name: string; email: string; new: boolean }>("GET", `/auth/link/${encodeURIComponent(code)}`),
+  acceptLink: (code: string, password: string) => request<AuthState>("POST", "/auth/accept", { code, password }),
+  logout: () => request<{ ok: boolean }>("POST", "/auth/logout"),
+  changePassword: (current: string, next: string) => request<{ ok: boolean }>("POST", "/auth/password", { current, new: next }),
+  webInvite: (contactId: string, email: string) => request<WebInvite>("POST", `/team/members/${contactId}/web-invite`, { email }),
+  webRemove: (contactId: string) => request<{ ok: boolean }>("DELETE", `/team/members/${contactId}/web-access`),
+
   /* client boards and the team */
   boards: () => request<BoardsHome>("GET", "/boards"),
   board: (id: string) => request<BoardFull>("GET", `/boards/${id}`),

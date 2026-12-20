@@ -1,5 +1,9 @@
 # tools/google_auth.py — One Google sign-in shared by the Gmail, Calendar and Drive tools.
 #
+# A teammate who signs in to the web app can add their own: the refresh token is then kept under their account
+# (donna.vault.scope) and everything cached here is kept per account, so one person's sign-in is never another's.
+# The OAuth client (credentials.json) is the workspace's: the owner uploads it once.
+#
 # The OAuth client (from credentials.json) and the refresh token live in Windows
 # Credential Manager via donna.vault. Only the refresh token is stored (not the
 # full token JSON) because Credential Manager rejects long values.
@@ -39,15 +43,15 @@ class GoogleAuthError(Exception):
 
 
 _lock = threading.Lock()
-_creds: Credentials | None = None
-_status_cache: tuple[float, dict] | None = None
+_creds: dict[str, Credentials] = {}                     # by account ("" = the owner)
+_status_cache: dict[str, tuple[float, dict]] = {}
 
 # Signing in when Donna runs on a server (no browser there; the owner's browser is on another device).
 # Google sends the browser back to this loopback address with the code. Nothing listens on it, so the tab shows
 # "can't be reached" and the owner pastes that address into Donna. A Desktop-app OAuth client allows any loopback port.
 LANDING = "http://127.0.0.1:53682/"
 PENDING_SECONDS = 15 * 60
-_pending: tuple[float, Flow, str] | None = None        # (started, flow with its PKCE verifier, state)
+_pending: dict[str, tuple[float, Flow, str]] = {}      # by account: (started, flow with its PKCE verifier, state)
 
 
 def parse_client_file(raw: str | bytes) -> dict:
@@ -70,7 +74,7 @@ def parse_client_file(raw: str | bytes) -> dict:
 def save_client(raw: str | bytes) -> dict:
     client = parse_client_file(raw)
     vault.set(vault.GOOGLE_CLIENT, json.dumps(client))
-    _reset()
+    _reset(everyone=True)
     return {"project_id": client["project_id"], "type": client["type"]}
 
 
@@ -84,10 +88,18 @@ def _token() -> dict | None:
     return json.loads(raw) if raw else None
 
 
-def _reset() -> None:
-    global _creds, _status_cache
-    _creds = None
-    _status_cache = None
+def _who() -> str:
+    return vault.scope.get()
+
+
+def _reset(everyone: bool = False) -> None:
+    """Forget what is cached for this account (for every account when the shared OAuth client changed)."""
+    if everyone:
+        _creds.clear()
+        _status_cache.clear()
+    else:
+        _creds.pop(_who(), None)
+        _status_cache.pop(_who(), None)
 
 
 def _config() -> dict:
@@ -133,21 +145,20 @@ def authorize(timeout_seconds: int = 300) -> dict:
 
 def begin() -> dict:
     """Start a sign-in for a browser on another device: the link to open, and the address the browser lands on."""
-    global _pending
     flow = Flow.from_client_config(_config(), SCOPES, redirect_uri=LANDING, autogenerate_code_verifier=True)
     url, state = flow.authorization_url(access_type="offline", prompt="consent")
-    _pending = (time.time(), flow, state)
+    _pending[_who()] = (time.time(), flow, state)
     return {"url": url, "lands_on": LANDING.rstrip("/")}
 
 
 def finish(pasted: str) -> dict:
     """Finish the sign-in begin() started, from the address the browser landed on (or just its code)."""
-    global _pending
     text = (pasted or "").strip()
-    if not _pending or time.time() - _pending[0] > PENDING_SECONDS:
-        _pending = None
+    pending = _pending.get(_who())
+    if not pending or time.time() - pending[0] > PENDING_SECONDS:
+        _pending.pop(_who(), None)
         raise GoogleAuthError("That sign-in link has expired. Open Google sign-in again and paste the new address.")
-    _, flow, state = _pending
+    _, flow, state = pending
     query = parse_qs(urlsplit(text).query) if "=" in text else {}
     if query.get("error"):
         raise GoogleAuthError("Google says access wasn't allowed. Open Google sign-in again and choose Allow." if query["error"][0] == "access_denied"
@@ -169,20 +180,21 @@ def finish(pasted: str) -> dict:
     if missing := [s.rsplit("/", 1)[-1] for s in NEEDED if s not in allowed]:
         raise GoogleAuthError(f"Google sign-in is missing a permission ({', '.join(missing)}). Open Google sign-in again and "
                               "tick every box on the page that lists what Donna may do.")
-    _pending = None
+    _pending.pop(_who(), None)
     return _save(flow.credentials, [s for s in SCOPES if s in allowed])
 
 
 def credentials() -> Credentials:
     """Authorized credentials, refreshed when needed. Raises GoogleAuthError with a user-facing message."""
-    global _creds
+    who = _who()
     with _lock:
-        if _creds and _creds.valid:
-            return _creds
+        cached = _creds.get(who)
+        if cached and cached.valid:
+            return cached
         client, token = _client(), _token()
         if not client or not token:
             raise GoogleAuthError(NOT_CONNECTED)
-        creds = _creds or Credentials(
+        creds = cached or Credentials(
             None,
             refresh_token=token["refresh_token"],
             token_uri=TOKEN_URI,
@@ -194,7 +206,7 @@ def credentials() -> Credentials:
             creds.refresh(Request())
         except RefreshError as e:
             raise GoogleAuthError(EXPIRED) from e
-        _creds = creds
+        _creds[who] = creds
         return creds
 
 
@@ -211,9 +223,9 @@ def service(api: str, version: str):
 
 def status(max_age: float = 60) -> dict:
     """{"state": not_set_up | needs_auth | needs_reauth | connected, "email": ..., "project_id": ...}"""
-    global _status_cache
-    if _status_cache and time.time() - _status_cache[0] < max_age:
-        return _status_cache[1]
+    who, cached = _who(), _status_cache.get(_who())
+    if cached and time.time() - cached[0] < max_age:
+        return cached[1]
     client, token = _client(), _token()
     if not client:
         result = {"state": "not_set_up"}
@@ -227,7 +239,7 @@ def status(max_age: float = 60) -> dict:
             result = {"state": "needs_reauth", "email": token.get("email", ""), "project_id": client.get("project_id", "")}
         except Exception as e:  # network down etc. — keep the last known good state visible
             result = {"state": "connected", "email": token.get("email", ""), "warning": str(e)[:200]}
-    _status_cache = (time.time(), result)
+    _status_cache[who] = (time.time(), result)
     return result
 
 
@@ -236,4 +248,4 @@ def disconnect(forget_client: bool = False) -> None:
     if forget_client:
         vault.delete(vault.GOOGLE_CLIENT)
     with _lock:
-        _reset()
+        _reset(everyone=forget_client)

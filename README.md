@@ -173,6 +173,23 @@ Backups go to `~/backups` (last 14 nights). Logs: `journalctl -u donna -f`. To u
 `scripts/linux/setup.sh` again (also after moving the folder: it rewrites the services' paths). Don't run the laptop copy's WhatsApp, Telegram or scheduler at the same
 time, or both copies will answer messages and run tasks.
 
+### Giving your team the web app
+
+By default Donna asks for no sign-in: whoever can open her address is you. To let teammates in:
+
+1. Open **Team → The web app → Create my sign-in** (your name, email and a password of 10 characters or more). From
+   then on every visit needs a sign-in, and you are the super admin.
+2. Open a teammate's profile in Team, enter their email under **Web app** and copy the **Sign-in link**. Send it to
+   them yourself. It works once, for 7 days; they choose their own password.
+3. They get Chat, Tasks, Client boards, Team and Connections with the rights of their role (Team → Roles and rights,
+   group "The web app"). Inbox, Contacts and Settings stay yours. In Connections they connect their own Gmail,
+   Calendar, Drive and Notion; nobody else on the team can use those. While your Google project is in Testing mode,
+   add each teammate's Google address under **Audience → Test users**.
+
+They need to reach the address: share the server with them in Tailscale (or invite them to your tailnet). Forgot your
+own password? On the server run `venv/bin/python -m donna login-reset` (as the user Donna runs as) and open the link it
+prints. `login-off` removes every account and the sign-in.
+
 ## Development
 
 ```powershell

@@ -6,6 +6,8 @@ split into `name#0..n` parts plus a `name#count` index written last.
 On Linux (the self-hosted server) there is no desktop keyring, so secrets live in a JSON file only the
 owner can read (mode 0600): DONNA_SECRETS_FILE, default ~/.config/donna/secrets.json.
 """
+import contextlib
+import contextvars
 import json
 import os
 import tempfile
@@ -87,6 +89,35 @@ PAKKA_URL = "pakka_url"           # the Pakka server (expenses), donna/pakka.py
 PAKKA_KEY = "pakka_api_key"       # from: pakka-server add-key donna
 
 
+# A teammate who signs in to the web app connects their OWN Google and Notion. Those secrets are kept under their
+# account ("acct.<id>.google_token"), and `scope` says whose turn or request this is: "" is the owner. Everything
+# else in the vault (the model's key, the channels, the OAuth client, the owner's other connectors) is the workspace's.
+PERSONAL = {GOOGLE_TOKEN, NOTION_TOKEN}
+scope: contextvars.ContextVar[str] = contextvars.ContextVar("donna_vault_scope", default="")
+
+
+@contextlib.contextmanager
+def scoped(account_id: str):
+    """Run a block as this account: its personal secrets are read and written, never the owner's."""
+    token = scope.set(account_id or "")
+    try:
+        yield
+    finally:
+        scope.reset(token)
+
+
+def _key(name: str) -> str:
+    who = scope.get()
+    return f"acct.{who}.{name}" if who and name in PERSONAL else name
+
+
+def forget_account(account_id: str) -> None:
+    """Drop everything a removed account had connected."""
+    with scoped(account_id):
+        for name in PERSONAL:
+            delete(name)
+
+
 def _del(name: str) -> None:
     try:
         keyring.delete_password(SERVICE, name)
@@ -95,6 +126,7 @@ def _del(name: str) -> None:
 
 
 def get(name: str) -> str | None:
+    name = _key(name)
     count = keyring.get_password(SERVICE, f"{name}#count")
     if count is None:
         return keyring.get_password(SERVICE, name)
@@ -105,6 +137,7 @@ def get(name: str) -> str | None:
 
 
 def delete(name: str) -> None:
+    name = _key(name)
     count = keyring.get_password(SERVICE, f"{name}#count")
     if count is not None:
         for i in range(int(count)):
@@ -115,6 +148,7 @@ def delete(name: str) -> None:
 
 def set(name: str, value: str) -> None:  # noqa: A001 - mirrors keyring's naming
     delete(name)
+    name = _key(name)
     if len(value) <= CHUNK:
         keyring.set_password(SERVICE, name, value)
         return

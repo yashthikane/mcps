@@ -69,7 +69,10 @@ export function together(rows: TeamDay[]): Slot[] {
 
 const RSVP_MARK = { yes: "✓", late: "◔", no: "✕" } as const;
 
-export function MeetingRow({ m, showBoard, showDay = true, onChanged }: { m: BoardMeeting; showBoard?: boolean; showDay?: boolean; onChanged: () => void }) {
+export function MeetingRow({ m, showBoard, showDay = true, onChanged, readOnly }: {
+  m: BoardMeeting; showBoard?: boolean; showDay?: boolean; onChanged: () => void;
+  readOnly?: boolean;   // a teammate: they see it and join it; approving and cancelling are the super admin's
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const run = async (what: "book" | "cancel" | "place") => {
@@ -92,7 +95,7 @@ export function MeetingRow({ m, showBoard, showDay = true, onChanged }: { m: Boa
       <span className="tm">{m.start ? clock(toMin(m.start)) : "No time"}<small>{m.minutes} min</small></span>
       <div className="grow">
         <b>{m.title}</b>{showBoard && m.board_name && <span className="meta"> · {m.board_name}</span>}
-        {m.status === "suggested" && <span className="pill warn">Waiting for you</span>}
+        {m.status === "suggested" && <span className="pill warn">{readOnly ? "Waiting to be confirmed" : "Waiting for you"}</span>}
         {m.status === "done" && <span className="pill off">Done</span>}
         <small>
           {showDay && <>{dayLabel(m.day)} · </>}
@@ -108,7 +111,10 @@ export function MeetingRow({ m, showBoard, showDay = true, onChanged }: { m: Boa
         {m.status === "suggested" && m.note && <small className="why">{m.note}</small>}
         {m.status === "suggested" && m.requested_by && m.requested_by !== "You" && <small className="why">Asked for by {m.requested_by}</small>}
       </div>
-      {live && (
+      {live && readOnly && m.status === "booked" && m.meet_link && (
+        <div className="acts"><a className="btn btn-secondary btn-sm" href={m.meet_link} target="_blank" rel="noreferrer"><Icon name="video" />Join</a></div>
+      )}
+      {live && !readOnly && (
         <div className="acts">
           {m.status === "suggested" && m.start && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => run("book")}>Approve</button>}
           {m.status === "suggested" && !m.start && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => run("place")}>Find a time</button>}
@@ -142,10 +148,11 @@ export function BoardIcon({ name, icon, size }: { name: string; icon: string; si
 /* ------------------------------------------------------------------ schedule a Meet */
 const LENGTHS = [15, 30, 45, 60, 90];
 
-export function ScheduleMeet({ board, boards, today, day, title = "", start, onClose, onDone }: {
+export function ScheduleMeet({ board, boards, today, day, title = "", start, onClose, onDone, asks }: {
   board?: BoardFull; boards?: { id: string; name: string }[]; today: string; day?: string; title?: string;
   start?: string;   // HH:MM: opens on "I'll pick" with this time
   onClose: () => void; onDone: () => void;
+  asks?: "ask" | "book";   // a teammate: the board's whole team is invited; "book" (a board admin) books it, "ask" waits for the super admin
 }) {
   const toast = useToast();
   const [bid, setBid] = useState(board?.id ?? boards?.[0]?.id ?? "");
@@ -175,6 +182,11 @@ export function ScheduleMeet({ board, boards, today, day, title = "", start, onC
     setBusy(false);
   };
   const submit = () => guard(async () => {
+    if (asks) {
+      const r = await api.createMeeting(bid, { title: f.title, day: f.day, minutes: f.minutes, start: f.mode === "me" ? f.start : "" });
+      toast(r.message, r.ok ? "ok" : "warn");
+      return onDone();
+    }
     const r = await api.createMeeting(bid, { title: f.title, day: f.day, minutes: f.minutes, people: [...picked],
       start: f.mode === "me" ? f.start : "", book: f.mode === "me" });
     if (f.mode === "me") {
@@ -191,7 +203,7 @@ export function ScheduleMeet({ board, boards, today, day, title = "", start, onC
   return (
     <Dialog open onClose={proposal ? onDone : onClose} labelledBy="sm-title" className="task-dlg">
       <div className="dlg">
-        <DialogHead id="sm-title" eyebrow="Google Meet" title="Schedule a Meet" onClose={proposal ? onDone : onClose} />
+        <DialogHead id="sm-title" eyebrow="Google Meet" title={asks === "ask" ? "Ask for a meeting" : "Schedule a Meet"} onClose={proposal ? onDone : onClose} />
         {!proposal ? (
           <div className="dlg-body">
             {!board && boards && (
@@ -215,9 +227,12 @@ export function ScheduleMeet({ board, boards, today, day, title = "", start, onC
               </div>
               {f.mode === "me"
                 ? <input className="input" type="time" aria-label="Start time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} />
-                : <span className="help">The first time when everyone is free, from their check-in answers and your Google Calendar. You confirm before it is booked.</span>}
+                : <span className="help">{asks ? "The first time when everyone on the board is free, from their answers to Donna."
+                  : "The first time when everyone is free, from their check-in answers and your Google Calendar. You confirm before it is booked."}</span>}
             </div>
-            <div className="field"><label>Who</label>
+            {asks ? <span className="help">{asks === "book" ? "Everyone on this board's team is invited, and it is booked straight away. The super admin is told."
+              : "Everyone on this board's team is invited. It waits for the super admin to confirm; then everyone gets the Meet link."}</span>
+            : <div className="field"><label>Who</label>
               <div className="who-list">
                 <span className="who-chip on"><Avatar name="You" size={20} />You</span>
                 {team.map((p) => (
@@ -230,7 +245,7 @@ export function ScheduleMeet({ board, boards, today, day, title = "", start, onC
                     <Avatar name={p.name} size={20} />{p.name} · client</button>
                 ))}
               </div>
-              <span className="help">Team members get the Meet link on WhatsApp and a calendar invite. Client people only get the email invite.</span></div>
+              <span className="help">Team members get the Meet link on WhatsApp and a calendar invite. Client people only get the email invite.</span></div>}
             {err && <Result kind="err">{err}</Result>}
           </div>
         ) : (
@@ -255,7 +270,7 @@ export function ScheduleMeet({ board, boards, today, day, title = "", start, onC
           {!proposal ? (<>
             <span className="grow" />
             <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button className="btn btn-primary" disabled={busy || !bid || !f.day} onClick={submit}>{f.mode === "me" ? "Book and send invites" : "Find a time"}</button>
+            <button className="btn btn-primary" disabled={busy || !bid || !f.day} onClick={submit}>{asks === "ask" ? "Ask for it" : asks ? "Schedule it" : f.mode === "me" ? "Book and send invites" : "Find a time"}</button>
           </>) : (<>
             <button className="btn btn-ghost" disabled={busy} onClick={discard}>Discard</button>
             <span className="grow" />

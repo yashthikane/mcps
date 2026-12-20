@@ -158,22 +158,23 @@ class Store:
             return [dict(r) for r in self.db.execute(sql, params).fetchall()]
 
     # ---------------------------------------------------------------- conversations
-    def create_conversation(self, title: str = "New chat", source: str = "web") -> dict:
+    def create_conversation(self, title: str = "New chat", source: str = "web", account: str = "") -> dict:
+        """`account`: whose web chat it is ("" the owner's, otherwise a signed-in teammate's account id)."""
         now = time.time()
         cid = uuid.uuid4().hex[:12]
-        self._q("INSERT INTO conversations (id, title, pinned, created_at, updated_at, source) VALUES (?,?,?,?,?,?)",
-                (cid, title, 0, now, now, source))
+        self._q("INSERT INTO conversations (id, title, pinned, created_at, updated_at, source, account_id) VALUES (?,?,?,?,?,?,?)",
+                (cid, title, 0, now, now, source, account))
         return self.get_conversation(cid)
 
     def get_conversation(self, cid: str) -> dict | None:
         rows = self._all("SELECT * FROM conversations WHERE id=?", (cid,))
         return _conv(rows[0]) if rows else None
 
-    def list_conversations(self) -> list[dict]:
+    def list_conversations(self, account: str = "") -> list[dict]:
         rows = self._all(
             "SELECT c.*, (SELECT content FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' "
-            "ORDER BY created_at DESC LIMIT 1) AS preview FROM conversations c WHERE c.source='web' "
-            "ORDER BY pinned DESC, updated_at DESC")
+            "ORDER BY created_at DESC LIMIT 1) AS preview FROM conversations c WHERE c.source='web' AND c.account_id=? "
+            "ORDER BY pinned DESC, updated_at DESC", (account,))
         return [_conv(r) for r in rows]
 
     def update_conversation(self, cid: str, title: str | None = None, pinned: bool | None = None) -> dict | None:
@@ -208,12 +209,12 @@ class Store:
             r["tool_events"] = json.loads(r["tool_events"])
         return rows
 
-    def search(self, q: str) -> list[dict]:
+    def search(self, q: str, account: str = "") -> list[dict]:
         q = q.strip()
         if not q:
-            return self.list_conversations()
+            return self.list_conversations(account)
         hits: dict[str, dict] = {}
-        for c in self._all("SELECT * FROM conversations WHERE source='web' AND title LIKE ?", (f"%{q}%",)):
+        for c in self._all("SELECT * FROM conversations WHERE source='web' AND account_id=? AND title LIKE ?", (account, f"%{q}%")):
             hits[c["id"]] = _conv(c)
         terms = " ".join('"' + t.replace('"', '""') + '"*' for t in q.split())
         try:
@@ -224,7 +225,7 @@ class Store:
             rows = []
         for r in rows:
             c = hits.get(r["conversation_id"]) or self.get_conversation(r["conversation_id"])
-            if c and c.get("source", "web") == "web":
+            if c and c.get("source", "web") == "web" and c.get("account_id", "") == account:
                 c.setdefault("snippet", r["snip"])
                 hits[c["id"]] = c
         return sorted(hits.values(), key=lambda c: (-c["pinned"], -c["updated_at"]))

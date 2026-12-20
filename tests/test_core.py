@@ -154,7 +154,7 @@ def test_google_sign_in_from_another_device(memory_keyring, monkeypatch):
     with pytest.raises(google_auth.GoogleAuthError, match="Upload credentials.json"):
         google_auth.begin()
     google_auth.save_client(json.dumps({"installed": {"client_id": "abc.apps.googleusercontent.com", "client_secret": "s", "project_id": "p"}}))
-    monkeypatch.setattr(google_auth, "_pending", None)
+    monkeypatch.setattr(google_auth, "_pending", {})
     with pytest.raises(google_auth.GoogleAuthError, match="expired"):
         google_auth.finish("http://127.0.0.1:53682/?state=x&code=4/abc")
 

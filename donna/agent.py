@@ -81,6 +81,7 @@ class Run:
         self.mode = mode if mode in MODES else "manual"
         self.approval_needed = False
         self.ctx = ctx  # None: the owner in the web chat
+        self.account = ""  # whose web chat this run belongs to ("" the owner's): only they may approve or stop it
         self.hidden = set(hidden or ())  # tool names this run may not see or call (tasks.py: no send_message when the reply is the message)
 
     def decide(self, call_id: str, approved: bool) -> bool:
@@ -333,6 +334,8 @@ async def call_tool(hub: MCPHub, tool: Tool, args: dict, ctx: TurnContext | None
     """Run a tool: MCP tools through the hub, runtime tools (memory, messaging, bill drafts) in-process."""
     if tool.server == "runtime":
         return await runtime_tools.call(tool, args, ctx, store, conversation_id=conversation_id)
+    if ctx and ctx.scope:   # a signed-in teammate's turn: the tool reads their own connected accounts, never the owner's
+        return await hub.call(tool, args, scope=ctx.scope)
     return await hub.call(tool, args)
 
 

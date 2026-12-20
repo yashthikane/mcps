@@ -20,6 +20,8 @@ _HEX32 = re.compile(r"[0-9a-fA-F]{32}")
 
 
 def token() -> str | None:
+    if vault.scope.get():   # a teammate's own Notion: only what they connected, never the owner's from .env
+        return vault.get(vault.NOTION_TOKEN)
     return vault.get(vault.NOTION_TOKEN) or os.getenv("NOTION_API_KEY") or os.getenv("INTERNAL_INTERGRATION_TOKEN")
 
 

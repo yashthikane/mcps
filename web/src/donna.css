@@ -466,3 +466,43 @@ dialog{background:rgba(16,16,24,.97);border-color:var(--donna-border);box-shadow
 .bal-track i.pos{left:50%;background:#34D399}
 .bal-track i.neg{right:50%;background:#FB923C}
 .bills .in{color:#34D399}.bills .out{color:#FB923C}
+
+/* ---------------------------------------------------------------- signing in (components/Auth.tsx) */
+.au{min-height:100dvh;display:grid;place-items:center;padding:24px;background:
+  radial-gradient(60rem 34rem at 50% -10%,rgba(128,14,139,.28),transparent 70%),
+  radial-gradient(40rem 26rem at 88% 108%,rgba(84,36,168,.22),transparent 70%),var(--donna-background)}
+.au-card{width:min(400px,100%);padding:30px 28px 24px;border-radius:20px;border:1px solid var(--donna-border);
+  background:linear-gradient(180deg,var(--donna-surface-elevated),var(--donna-surface));box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.au-brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.au-brand b{font:600 20px/1 var(--font-sans,inherit);letter-spacing:-.01em;color:var(--donna-text-primary)}
+.au-title{margin:0 0 6px;font-size:22px;font-weight:600;letter-spacing:-.015em;color:var(--donna-text-primary)}
+.au-sub{margin:0 0 18px;font-size:13.5px;line-height:1.5;color:var(--donna-text-secondary)}
+.au-form{display:grid;gap:14px}
+.au-form .field{margin:0}
+.au-form .input[readonly]{color:var(--donna-text-secondary);background:var(--donna-panel)}
+.au-go{width:100%;justify-content:center;height:42px;margin-top:4px;font-size:14px}
+.au-err{margin:0;padding:9px 11px;border-radius:10px;font-size:12.5px;line-height:1.45;color:var(--donna-error);
+  background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25)}
+.au-foot{margin:18px 0 0;font-size:12px;color:var(--donna-text-muted);text-align:center}
+
+/* who is signed in, at the bottom of the sidebar */
+.acct{position:relative;margin-top:8px}
+.acct-btn{width:100%;display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:12px;border:1px solid var(--donna-border);
+  background:var(--donna-surface);color:var(--donna-text-secondary);cursor:pointer;text-align:left}
+.acct-btn:hover,.acct-btn[aria-expanded="true"]{background:var(--donna-surface-hover);border-color:var(--donna-border-active)}
+.acct-av{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-weight:600;font-size:12.5px;color:#fff;
+  background:linear-gradient(135deg,var(--donna-primary),var(--donna-accent))}
+.acct-t{min-width:0;flex:1;display:grid;gap:2px}
+.acct-t b{font-weight:500;font-size:12.5px;color:var(--donna-text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct-t small{font-size:10.5px;color:var(--donna-text-muted)}
+.acct-menu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:30;padding:6px;border-radius:12px;border:1px solid var(--donna-border);
+  background:var(--donna-surface-elevated);box-shadow:0 18px 40px rgba(0,0,0,.5);display:grid;gap:2px}
+.acct-mail{padding:6px 9px 7px;font-size:11.5px;color:var(--donna-text-muted);border-bottom:1px solid var(--donna-border);margin-bottom:4px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-menu button{display:flex;align-items:center;gap:9px;padding:8px 9px;border:0;border-radius:8px;background:none;color:var(--donna-text-primary);
+  font-size:12.5px;text-align:left;cursor:pointer}
+.acct-menu button:hover{background:var(--donna-surface-hover)}
+.shell.rail .acct-t,.shell.rail .acct-btn > svg{display:none}
+.shell.rail .acct-btn{justify-content:center;padding:8px 0}
+.shell.rail .acct-menu{left:0;right:auto;width:210px}
+@media (max-width:860px){.shell.rail .acct-t,.shell.rail .acct-btn > svg{display:revert}.shell.rail .acct-btn{justify-content:flex-start;padding:8px 10px}}

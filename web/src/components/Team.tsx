@@ -2,7 +2,8 @@
    rights", donna/roles.py) and joins on Telegram with a one-time link. Below: who is free when, the plan for the
    day, and the daily loop's switch, times and messages (donna/team_loop.py). */
 import { useCallback, useEffect, useState } from "react";
-import { api, type InviteLink, type RightSpec, type RightValue, type RoleRights, type TeamDay, type TeamMember, type TeamOverview } from "../api";
+import { api, type InviteLink, type Me, type RightSpec, type RightValue, type RoleRights, type TeamDay, type TeamMember, type TeamOverview, type WebAccess } from "../api";
+import { OwnLoginDialog } from "./Auth";
 import { Icon } from "../icons";
 import { addDays, Avatar, clock, dayLabel, firstName, FreeBar, HourScale, MeetingRow, toMin, together } from "./Boards";
 import { Dialog, DialogHead, Result, Switch, timeAgo, useToast } from "./ui";
@@ -20,11 +21,11 @@ const jobText = (m: TeamMember) => m.job_hours.start && m.job_hours.end
   ? `job ${(m.job_hours.days ?? []).length === 5 && (m.job_hours.days ?? []).every((d) => d < 5) ? "Mon to Fri" : (m.job_hours.days ?? []).map((d) => DAYS[d]).join(", ")}, ${clock(toMin(m.job_hours.start))} to ${clock(toMin(m.job_hours.end))}`
   : "no fixed job hours";
 
-export default function TeamPage({ onBoards }: { onBoards: () => void }) {
+export default function TeamPage({ onBoards, me }: { onBoards: () => void; me?: Me | null }) {
   const toast = useToast();
   const [t, setT] = useState<TeamOverview | null>(null);
   const [day, setDay] = useState("");
-  const [dlg, setDlg] = useState<null | "new" | "loop" | "roles" | "telegram" | TeamDay>(null);
+  const [dlg, setDlg] = useState<null | "new" | "loop" | "roles" | "telegram" | "login" | TeamDay>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -42,7 +43,9 @@ export default function TeamPage({ onBoards }: { onBoards: () => void }) {
   };
 
   if (!t) return <div className="page boards"><span className="meta">Loading…</span></div>;
+  if (t.me) return <OwnTeam t={t} onDay={setDay} onBoards={onBoards} onSave={(text) => act(() => api.setMemberAvailability(t.me!.contact_id, t.day, text), "Saved.")} />;
   const s = t.settings;
+  const signIns = t.team.filter((m) => m.web?.active).length;
   const answered = t.team.filter((r) => r.answered).length;
   const waiting = t.team.filter((r) => !r.answered && r.checkin);
   const common = together(t.team);
@@ -76,6 +79,18 @@ export default function TeamPage({ onBoards }: { onBoards: () => void }) {
         {t.telegram.connected && <span className={`pill ${t.telegram.owner_linked ? "ok" : "warn"}`}>{t.telegram.owner_linked ? "Your Telegram is linked" : "Your Telegram isn't linked"}</span>}
         <button className="btn btn-ghost btn-sm" onClick={() => setDlg("telegram")}><Icon name="link" />{t.telegram.owner_linked ? "Name and link" : "Link my Telegram"}</button>
         <button className="btn btn-secondary btn-sm" onClick={() => setDlg("roles")}><Icon name="shield" />Roles and rights</button>
+      </div>
+
+      <div className="ci tgs">
+        <span className="tg-ic web-ic"><Icon name="globe" size={16} /></span>
+        <div className="grow">
+          <b>The web app{t.login?.enabled ? " · sign-in is on" : " · no sign-in yet"}</b>
+          <span className="meta">{t.login?.enabled
+            ? `You sign in as ${t.login.email}. ${signIns ? `${signIns} of ${t.team.length} teammates can sign in` : "No teammate can sign in yet"}: give each one a link from their profile. They get their boards, tasks, the team and their own connections, by their role.`
+            : "Right now anyone who can open this address is you. Create your sign-in first; then each teammate gets a link from their profile and works here with the rights of their role."}</span>
+        </div>
+        {t.login?.enabled ? <span className="pill ok">Sign-in on</span>
+          : <button className="btn btn-primary btn-sm" onClick={() => setDlg("login")}><Icon name="key" />Create my sign-in</button>}
       </div>
 
       <div className={`ci ${s.team_loop_enabled ? "on" : ""}`}>
@@ -172,7 +187,7 @@ export default function TeamPage({ onBoards }: { onBoards: () => void }) {
               <Avatar name={m.name} size={36} />
               <div className="grow"><b>{m.name}</b><span className={`rolep r-${m.role}`}>{m.role_label}</span>{m.title && <span className="meta"> · {m.title}</span>}
                 <small>{m.boards.length ? `on ${m.boards.length} board${m.boards.length === 1 ? "" : "s"}` : "on no board yet"} · {jobText(m)} · {m.channels.length
-                  ? `${m.used_today} of ${m.limit} answers today` : "not joined yet"}</small>
+                  ? `${m.used_today} of ${m.limit} answers today` : "not joined yet"}{m.web?.active ? " · signs in on the web" : ""}</small>
                 {m.channels.length === 0 ? <small className="warn">{m.invite_expires ? "Their link hasn't been opened yet." : "Send them their Telegram link (Edit → Invite link)."}</small>
                   : !m.reachable && <small className="warn">Donna can't message them: they are paused or switched off in Contacts.</small>}
                 {!m.email && <small className="warn">No email, so no calendar invite.</small>}
@@ -190,6 +205,83 @@ export default function TeamPage({ onBoards }: { onBoards: () => void }) {
       {dlg === "roles" && <RolesDialog t={t} onClose={() => { setDlg(null); load(); }} />}
       {dlg === "telegram" && <TelegramDialog t={t} onClose={() => { setDlg(null); load(); }} />}
       {dlg === "loop" && <LoopDialog t={t} onClose={() => { setDlg(null); load(); }} />}
+      {dlg === "login" && <OwnLoginDialog name={me?.name || t.owner_name || ""} onClose={() => setDlg(null)} onDone={() => window.location.reload()} />}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ the Team page of a signed-in teammate */
+function OwnTeam({ t, onDay, onBoards, onSave }: { t: TeamOverview; onDay: (day: string) => void; onBoards: () => void; onSave: (text: string) => Promise<void> }) {
+  const me = t.me!;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const isTomorrow = t.day === addDays(t.today, 1);
+  const shown = t.team.filter((r) => r.shown);
+  const common = together(shown);
+  return (
+    <div className="page boards team">
+      <div className="phead">
+        <div>
+          <h1>Team</h1>
+          <p>You are a <b>{me.role_label}</b>: you can {me.can}. Donna has answered you {me.used_today} of {me.limit} times today.</p>
+        </div>
+        <div className="quick">
+          <div className="seg" role="radiogroup" aria-label="Day">
+            <button role="radio" aria-checked={t.day === t.today} className={t.day === t.today ? "on" : ""} onClick={() => onDay(t.today)}>Today</button>
+            <button role="radio" aria-checked={isTomorrow} className={isTomorrow ? "on" : ""} onClick={() => onDay(addDays(t.today, 1))}>Tomorrow</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Who is free when · {dayLabel(t.day, true)}<span className="sp" />
+          <span className="legend"><span><i className="f" />Free (they said so)</span><span><i className="m" />In a meeting</span><span><i className="g" />Usual pattern, not confirmed</span></span></h3>
+        <div className="avgrid">
+          <div className="avrow head"><span /><HourScale span={t.window} /><span /></div>
+          {shown.map((r) => {
+            const busy = t.meetings.filter((m) => m.start && m.status !== "cancelled" && m.attendees.some((a) => a.contact_id === r.contact_id))
+              .map((m): [number, number] => [toMin(m.start), toMin(m.start) + m.minutes]);
+            return (
+              <div key={r.contact_id} className="avrow">
+                <span className="bwho"><Avatar name={r.name} size={26} /><span>{r.me ? "You" : r.name}<small>{r.answered ? `said: ${r.raw || r.text}` : r.me ? "you haven't said yet" : "no answer yet"}</small></span></span>
+                <FreeBar span={t.window} free={r.slots} guess={r.guess} busy={busy} />
+                {r.me && editing ? (
+                  <form className="avedit" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onSave(text).then(() => setEditing(false)); }}>
+                    <input className="input" autoFocus value={text} placeholder="7 – 9 pm, or not free" aria-label="Your free time"
+                      onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditing(false)} />
+                    <button className="btn btn-primary btn-sm" disabled={!text.trim()}>Save</button>
+                  </form>
+                ) : r.me ? (
+                  <button className={`pill ${r.answered ? "ok" : "warn"} pill-btn`} title="Say when you are free" onClick={() => { setText(""); setEditing(true); }}>
+                    {r.answered ? r.text : "Say when you're free"}<Icon name="pen" size={11} /></button>
+                ) : <span className={`pill ${r.answered ? "ok" : "off"}`}>{r.answered ? r.text : "Not answered"}</span>}
+              </div>
+            );
+          })}
+        </div>
+        {shown.length > 1 && shown.some((r) => r.answered) && (
+          <p className="common">{common.length ? <>Free together: <b>{common.map(([a, b]) => `${clock(a)} – ${clock(b)}`).join(", ")}</b></> : "No time in common from the answers so far."}</p>
+        )}
+        {shown.length < t.team.length && <p className="foot">{me.free === "boards" ? "Your role shows the free time of the people on your boards." : "Your role shows only your own free time."}</p>}
+      </div>
+
+      <div className="two-cards">
+        <div className="card">
+          <h3><Icon name="cal" size={15} />Meetings for {dayLabel(t.day)}</h3>
+          {t.meetings.length === 0 ? <p className="meta">Nothing planned on your boards. Ask for one from a <button className="linkbtn" onClick={onBoards}>client board</button>, or ask Donna in chat.</p>
+            : t.meetings.map((m) => <MeetingRow key={m.id} m={m} showBoard showDay={false} onChanged={() => {}} readOnly />)}
+        </div>
+        <div className="card">
+          <h3>Members<span className="sp" /><span className="meta">{t.team.length}</span></h3>
+          {t.team.map((m) => (
+            <div key={m.contact_id} className="mem">
+              <Avatar name={m.name} size={36} />
+              <div className="grow"><b>{m.name}{m.me ? " (you)" : ""}</b><span className={`rolep r-${m.role}`}>{m.role_label}</span>
+                <small>{m.title || "On the team"}</small></div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -320,6 +412,7 @@ function MemberDialog({ t, member, candidates, onClose, onSaved }: {
               {invite && <LinkBox invite={invite} name={firstName(member.name)} />}
             </div>
           )}
+          {member && <WebSignIn t={t} member={member} onError={setErr} />}
           <div className="two">
             <div className="field"><label htmlFor="tm-e">Email</label>
               <input className="input" id="tm-e" type="email" value={f.email} placeholder="for calendar invites" onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
@@ -378,6 +471,55 @@ function MemberDialog({ t, member, candidates, onClose, onSaved }: {
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** A teammate's sign-in for the web app, in their profile: the email they sign in with, a one-time link, and taking it away. */
+function WebSignIn({ t, member, onError }: { t: TeamOverview; member: TeamDay; onError: (e: string | null) => void }) {
+  const toast = useToast();
+  const [web, setWeb] = useState<WebAccess | undefined>(member.web);
+  const [email, setEmail] = useState(member.web?.email || member.email || "");
+  const [link, setLink] = useState<{ link: string; expires_at: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const on = !!t.login?.enabled, first = firstName(member.name);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); onError(null);
+    try { await fn(); } catch (e) { onError((e as Error).message); }
+    setBusy(false);
+  };
+  const make = () => run(async () => { const r = await api.webInvite(member.contact_id, email.trim()); setLink({ link: r.link, expires_at: r.expires_at }); setWeb(r.web); });
+  const remove = () => window.confirm(`Take ${first}'s web sign-in away? They are signed out, and the accounts they connected there are forgotten.`)
+    && run(async () => { await api.webRemove(member.contact_id); setWeb(undefined); setLink(null); toast(`${first} can no longer sign in on the web.`); });
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link!.link); toast("Link copied."); } catch { toast("Select the link and copy it.", "warn"); }
+  };
+  return (
+    <div className="tgbox">
+      <div className="srow"><div className="grow"><b>Web app</b>
+        <span>{!on ? "Create your own sign-in first (Team, “The web app”). Then you can give teammates theirs."
+          : web?.active ? `Signs in as ${web.email}${web.last_login_at ? `, last ${timeAgo(web.last_login_at)}` : ""}. A new link lets them choose a new password.`
+          : web?.email ? "Invited, but they haven't chosen a password yet. A new link cancels the old one."
+          : "No sign-in yet. Make a link and send it to them; they choose their own password. It works once, for 7 days."}</span></div>
+        {web?.active && <span className="pill ok">Can sign in</span>}
+      </div>
+      {on && (
+        <div className="lrow">
+          <input className="input" type="email" value={email} placeholder="their email" aria-label={`${first}'s sign-in email`} onChange={(e) => setEmail(e.target.value)} />
+          <button className="btn btn-secondary btn-sm" disabled={busy || !email.trim()} onClick={make}><Icon name="link" />{web?.email ? "New link" : "Sign-in link"}</button>
+          {web?.email && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={remove}>Remove</button>}
+        </div>
+      )}
+      {link && (
+        <div className="linkbox">
+          <div className="lrow">
+            <input className="input mono" readOnly value={link.link} aria-label="Sign-in link" onFocus={(e) => e.target.select()} />
+            <button className="btn btn-primary btn-sm" onClick={copy}><Icon name="copy" />Copy</button>
+          </div>
+          <span className="help">Send this to {first} yourself. They open it, choose a password, and are in as a {member.role_label}. It works once,
+            until {new Date(link.expires_at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.</span>
+        </div>
+      )}
+    </div>
   );
 }
 

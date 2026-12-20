@@ -102,6 +102,8 @@ class TurnContext:
     team_tools: set = field(default_factory=set)   # a team member on a client board: the board tools their roles allow
     style: str = ""                         # how replies are formatted on this channel (BaseChannel.style): owner, teammates, groups
     group: dict | None = None               # a turn in a group chat (donna/groups.py): everyone there reads the answer
+    scope: str = ""                         # a signed-in teammate's web chat: their account, whose own secrets the tools use (vault.scope)
+    own_groups: set = field(default_factory=set)   # ... and the connections they signed in to themselves (gmail, calendar, drive, notion)
 
     @property
     def is_contact(self) -> bool:
@@ -154,8 +156,14 @@ def decide(ctx: TurnContext | None, tool, args: dict | None = None) -> str:
         if tool.name not in ctx.team_tools or (ctx.suggest_only and tool.writes):
             return "deny"
         return "allow"
+    if ctx.scope and tool.server == "donna" and tool.group in ctx.own_groups:
+        # Their own mailbox, calendar or Notion (never the owner's: the call runs under their account). What sends,
+        # changes or deletes waits for their own click in the web chat.
+        return "approve" if tool.confirm else "allow"
     cap = capability_of(tool)
     level = ctx.capabilities.get(cap, "off") if cap else "off"
+    if ctx.scope and cap not in ("general", "news", "documents", "memory"):
+        level = "off"   # a teammate's web chat never borrows the owner's connectors, whatever their contact switches say
     if level not in ("on", "approval"):
         return "deny"
     if ctx.suggest_only and tool.writes and tool.name not in DRAFTABLE:

@@ -55,6 +55,7 @@ interface Props {
   onCommand: (cmd: string) => void;
   mode: PermissionMode;
   onMode: (m: PermissionMode) => void;
+  own?: boolean;   // a teammate's chat: no Auto mode, and the "+" menu only offers what they can connect themselves
 }
 
 export default function Chat(p: Props) {
@@ -70,7 +71,7 @@ export default function Chat(p: Props) {
   const empty = !p.messages.length && !p.live;
   const composer = (
     <Composer busy={!!p.live} blocked={p.blocked} connections={p.connections} onFocusChange={setFocused}
-      onSend={p.onSend} onStop={p.onStop} onCommand={p.onCommand} mode={p.mode} onMode={p.onMode} />
+      onSend={p.onSend} onStop={p.onStop} onCommand={p.onCommand} mode={p.mode} onMode={p.onMode} own={p.own} />
   );
   return (
     <div className={`chat ${empty ? "is-welcome" : "is-thread"}`}>
@@ -387,12 +388,13 @@ function useOutside(open: boolean, close: () => void, ...refs: React.RefObject<H
   }, [open]);
 }
 
-function Composer({ busy, blocked, connections, onSend, onStop, onCommand, mode, onMode, onFocusChange }: {
+function Composer({ busy, blocked, connections, onSend, onStop, onCommand, mode, onMode, onFocusChange, own }: {
   busy: boolean; blocked: string | null; connections: Connection[];
   onSend: (t: string, forced: string[]) => void; onStop: () => void; onCommand: (c: string) => void;
-  mode: PermissionMode; onMode: (m: PermissionMode) => void; onFocusChange: (f: boolean) => void;
+  mode: PermissionMode; onMode: (m: PermissionMode) => void; onFocusChange: (f: boolean) => void; own?: boolean;
 }) {
-  const cycleMode = () => onMode(MODES[(MODES.findIndex((m) => m.id === mode) + 1) % MODES.length].id);
+  const modes = own ? MODES.filter((m) => m.id !== "auto") : MODES;
+  const cycleMode = () => onMode(modes[(modes.findIndex((m) => m.id === mode) + 1) % modes.length].id);
   const [text, setText] = useState("");
   const [forced, setForced] = useState<string[]>([]);
   const [sel, setSel] = useState(0);
@@ -404,7 +406,8 @@ function Composer({ busy, blocked, connections, onSend, onStop, onCommand, mode,
   useOutside(menu === "plus", () => setMenu(null), plusRef);
   useOutside(menu === "mode", () => setMenu(null), modeRef);
   const usable = connections.filter((c) => c.id !== "utils" && (c.state === "connected" || c.setup === "google" || c.setup === "notion" || c.setup === "images"));
-  const slash = text.startsWith("/") && !text.includes(" ") ? SLASH.filter((s) => s.cmd.startsWith(text.toLowerCase())) : [];
+  const slash = text.startsWith("/") && !text.includes(" ")
+    ? SLASH.filter((s) => s.cmd.startsWith(text.toLowerCase()) && (!own || (s.cmd !== "/tools" && s.cmd !== "/settings" && (s.cmd !== "/connections" || connections.length > 0)))) : [];
   const m = MODES.find((x) => x.id === mode) ?? MODES[1];
 
   useEffect(() => {
@@ -489,11 +492,11 @@ function Composer({ busy, blocked, connections, onSend, onStop, onCommand, mode,
                   <Icon name="slash" size={16} /><span className="tx">Commands</span><kbd>/</kbd>
                 </button>
                 <button type="button" role="menuitem" className="mo" onClick={() => { setMenu(null); onCommand("new-task"); }}>
-                  <Icon name="clock" size={16} /><span className="tx">Schedule a task</span>
+                  <Icon name="clock" size={16} /><span className="tx">{own ? "Set a reminder" : "Schedule a task"}</span>
                 </button>
-                <button type="button" role="menuitem" className="mo" onClick={() => { setMenu(null); onCommand("connections"); }}>
-                  <Icon name="plug" size={16} /><span className="tx">Manage connections</span>
-                </button>
+                {(!own || connections.length > 0) && <button type="button" role="menuitem" className="mo" onClick={() => { setMenu(null); onCommand("connections"); }}>
+                  <Icon name="plug" size={16} /><span className="tx">{own ? "Your connections" : "Manage connections"}</span>
+                </button>}
               </div>
             )}
           </div>
@@ -505,7 +508,7 @@ function Composer({ busy, blocked, connections, onSend, onStop, onCommand, mode,
             {menu === "mode" && (
               <div className="menu" role="menu" aria-label="Permission mode">
                 <div className="mh">Permission mode</div>
-                {MODES.map((x) => (
+                {modes.map((x) => (
                   <button key={x.id} type="button" role="menuitemradio" aria-checked={mode === x.id} className={`mo m-${x.id}${mode === x.id ? " sel" : ""}`}
                     onClick={() => { onMode(x.id); setMenu(null); ta.current?.focus(); }}>
                     <Icon name={x.icon} size={16} className="mi" /><span className="tx">{x.label}<small>{x.desc}</small></span>

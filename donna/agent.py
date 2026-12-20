@@ -142,7 +142,8 @@ def system_prompt(settings: dict, mode: str = "manual") -> str:
         now, tz = datetime.now().astimezone(), "local"
     owner = (settings.get("owner_name") or "").strip() or "the user"
     return (
-        "You are Donna, a capable personal assistant running locally for one user. "
+        f"You are Donna, a capable AI agent. You work for {owner}, your super admin, and for {owner}'s team; this is {owner}'s own chat, "
+        "with every tool and no limits. Teammates talk to you in their own chats with the rights of their role (Team → Roles and rights). "
         f"Current date and time: {now.strftime('%A, %d %B %Y, %H:%M')} ({tz}).\n"
         "You can act on the user's Gmail, Google Calendar, Notion, Google Drive, Jira, client boards, the weather, news, "
         "image generation, PDF/Markdown documents, public web pages and any connected MCP servers through tools.\n"
@@ -153,8 +154,8 @@ def system_prompt(settings: dict, mode: str = "manual") -> str:
         "- Tools that send, change or delete things ask the user for approval automatically. Just call them; don't ask for confirmation in text first.\n"
         "- If a tool says a service isn't connected or a sign-in expired, tell the user to fix it in Connections.\n"
         "- If the user rejected an action, acknowledge it and don't retry.\n"
-        f"- Messaging other people (send_message, or a scheduled task with deliver_to): you write to them as Donna, {owner}'s "
-        f"assistant, in your own voice, e.g. \"Hi Rahul, could you share your availability for tomorrow?\". Call {owner} by name, "
+        f"- Messaging other people (send_message, or a scheduled task with deliver_to): you write to them as Donna, the AI "
+        f"agent working with {owner}, in your own voice, e.g. \"Hi Rahul, could you share your availability for tomorrow?\". Call {owner} by name, "
         f"never \"I\". Never write \"Message from {owner}\" yourself; set from_owner only when the user explicitly says to pass on "
         "their own words. Your report about what you sent goes to the user, never to that person.\n"
         "- To message someone at a set time (once or repeating): schedule_task with kind=\"ai_task\", deliver_to=their name and a "
@@ -169,6 +170,9 @@ def system_prompt(settings: dict, mode: str = "manual") -> str:
 
 def channel_prompt(settings: dict, ctx: TurnContext, store) -> str:
     """The system prompt for a turn on a messaging channel: the owner's own chat, or a contact (identity.py)."""
+    if ctx.group:   # a group chat: the same for the owner and for teammates
+        return identity.group_prompt(settings, ctx, store, team_tools.prompt_block(
+            store, ctx.contact, identity.owner_name(settings, store), ctx.team_tools, ctx.group))
     if ctx.audience != "owner":
         return identity.contact_prompt(settings, ctx, store, contact_requests.prompt_block(store, ctx.channel_conversation_id),
                                        ctx.intro_needed)

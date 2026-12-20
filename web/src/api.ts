@@ -453,8 +453,17 @@ export type Slot = [number, number];  // minutes of the day
 export interface TeamMember {
   contact_id: string; name: string; email: string; title: string; phone: string; mode: string; paused: boolean;
   job_hours: { days?: number[]; start?: string; end?: string }; checkin: boolean; reachable: boolean; boards: string[];
+  role: string; switches: RoleRights; channels: string[];   // the workspace role, their own switches on top of it, where they reach Donna
 }
-export interface TeamDay extends TeamMember { day: string; answered: boolean; asked: boolean; slots: Slot[]; guess: Slot[]; raw: string; text: string }
+/* Workspace roles (donna/roles.py): what each role may do is a table the super admin edits. */
+export type RightValue = boolean | string | number;
+export type RoleRights = Record<string, RightValue>;
+export interface RightSpec { key: string; kind: "switch" | "choice" | "number"; group: string; label: string; help: string; values?: Record<string, string>; min?: number; max?: number }
+export interface InviteLink { link: string; expires_at: number; bot: string }
+export interface TeamDay extends TeamMember {
+  day: string; answered: boolean; asked: boolean; slots: Slot[]; guess: Slot[]; raw: string; text: string;
+  role_label: string; limit: number; used_today: number; invite_expires: number | null; can: string;
+}
 export interface Attendee { contact_id: string; name: string; email: string; kind: "owner" | "team" | "client" }
 export interface BoardMeeting {
   id: number; board_id: string | null; board_name: string; title: string; day: string; start: string; minutes: number; when: string;
@@ -490,6 +499,15 @@ export interface TeamOverview {
   window: Slot; candidates: { id: string; name: string }[];
   settings: Pick<Settings, "team_loop_enabled" | "team_checkin_time" | "team_nudge_time" | "team_plan_time" | "team_brief_time" | "team_days" | "team_reminder_minutes" | "board_ai_suggestions" | "board_admins_book">;
   messages: Record<string, { default: string; text: string }>;
+  roles: { id: string; label: string; help: string }[]; rights: RightSpec[]; role_rights: Record<string, RoleRights>;
+  role_defaults: Record<string, RoleRights>; super_only: string[];
+  telegram: { connected: boolean; username: string; owner_linked: boolean }; workspace_name: string; agent_line: string;
+  groups: TeamGroup[]; group_memory_days: number; board_options: { id: string; name: string }[];
+}
+/** A group chat Donna is in (donna/groups.py). board_id "" = a team group, not one client's. */
+export interface TeamGroup {
+  channel_id: string; chat_id: string; title: string; board_id: string; board_name: string; enabled: boolean;
+  added_by_name: string; last_message_at: number | null;
 }
 export interface MeetingResult { ok: boolean; message: string; meeting: BoardMeeting | null }
 
@@ -556,10 +574,18 @@ export const api = {
   cancelMeeting: (mid: number) => request<MeetingResult>("POST", `/meetings/${mid}/cancel`),
   meetings: (start: string, end: string, boardId = "") => request<BoardMeeting[]>("GET", `/meetings?start=${start}&end=${end}&board_id=${boardId}`),
   team: (day = "") => request<TeamOverview>("GET", `/team${day ? `?day=${day}` : ""}`),
-  createMember: (body: { contact_id?: string; name?: string; phone?: string; email?: string; title?: string; job_hours?: TeamMember["job_hours"] | null; checkin?: boolean }) =>
+  createMember: (body: { contact_id?: string; name?: string; phone?: string; email?: string; title?: string; job_hours?: TeamMember["job_hours"] | null; checkin?: boolean; role?: string }) =>
     request<TeamMember>("POST", "/team/members", body),
-  updateMember: (cid: string, patch: { name?: string; email?: string; title?: string; job_hours?: TeamMember["job_hours"]; checkin?: boolean }) =>
+  updateMember: (cid: string, patch: { name?: string; email?: string; title?: string; job_hours?: TeamMember["job_hours"]; checkin?: boolean; role?: string; switches?: RoleRights }) =>
     request<TeamMember>("PATCH", `/team/members/${cid}`, patch),
+  inviteMember: (cid: string) => request<InviteLink>("POST", `/team/members/${cid}/invite`),
+  ownerLink: () => request<InviteLink>("POST", "/team/owner-link"),
+  saveRoles: (roles: Record<string, RoleRights>) => request<{ role_rights: Record<string, RoleRights> }>("PUT", "/team/roles", { roles }),
+  saveWorkspace: (name: string) => request<{ workspace_name: string; agent_line: string }>("PUT", "/team/workspace", { name }),
+  updateGroup: (g: TeamGroup, patch: { board_id?: string; enabled?: boolean }) =>
+    request<TeamGroup>("PATCH", `/team/groups/${g.channel_id}/${encodeURIComponent(g.chat_id)}`, patch),
+  removeGroup: (g: TeamGroup) => request<{ ok: boolean }>("DELETE", `/team/groups/${g.channel_id}/${encodeURIComponent(g.chat_id)}`),
+  saveGroupMemory: (days: number) => request<{ group_memory_days: number }>("PUT", "/team/group-memory", { days }),
   removeMember: (cid: string) => request<{ ok: boolean }>("DELETE", `/team/members/${cid}`),
   askTeam: (contactIds?: string[], day?: string) => request<{ day: string; asked: string[]; skipped: string[] }>("POST", "/team/checkin", { contact_ids: contactIds, day }),
   planTeam: (day?: string) => request<{ day: string; meetings: BoardMeeting[] }>("POST", "/team/plan", { day }),

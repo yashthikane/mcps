@@ -55,6 +55,7 @@ export default function ChannelsSection() {
                 minutes), then shows a QR code to scan with the WhatsApp Donna should use. A dedicated number is safest.</>}
               {c.id === "whatsapp" && c.setup?.busy && <> Setting up: {c.setup.detail}…</>}
               {!c.credentials && c.id === "telegram" && "Create a bot with @BotFather in Telegram and paste its token."}
+              {c.id === "telegram" && c.enabled && " Your team reaches Donna here: on the Team page, link your own Telegram and give each teammate their invite link."}
             </p>
             {c.last_error && <span className="st-err help">{c.last_error}</span>}
             {c.id === "telegram" && !c.enabled && <TelegramToken onSaved={load} />}

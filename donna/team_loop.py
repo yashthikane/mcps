@@ -1,10 +1,11 @@
-"""The team's daily loop and the boards on WhatsApp (docs/Donna_Client_Board_Scope.md §5, §6, §9).
+"""The team's daily loop and the boards in a teammate's chat, Telegram or WhatsApp (docs/Donna_Client_Board_Scope.md §5, §6, §9).
 
 Every evening Donna asks each team member when they are free tomorrow (a poll, or typed times), nudges once, and
 places the meetings that are waiting; the owner approves the plan and the meetings are booked with a Google Meet
 link. Every morning she sends each member their meetings (with the link) and asks whether they can join; a "no"
 gets "what's the reason?", and the owner and the board's admin are told. A team member with a role on a board can
-also run that board from WhatsApp by sending "boards".
+also run that board from their chat by sending "boards"; what they may do there is `donna/roles.py`. The slash
+commands (/free, /team, /tasks, /today, /help) are answered here too.
 
 Everything in this file is code: no model call is made for the questions, the answers, the plan or the menu.
 `ChannelManager` calls `inbound()` before any model call; `run_due()` is ticked twice a minute by the app.
@@ -18,7 +19,7 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from . import audit, availability, boards, identity, llm
+from . import audit, availability, boards, identity, llm, roles
 from .agent import call_tool, find_tool
 from .boards import BoardError, clock, day_label, minutes_of
 
@@ -40,7 +41,12 @@ MESSAGES = {  # every text Donna sends in the loop; each can be changed in Team 
     "debrief": "How did \"{meeting}\" go? Reply in one message and I'll add it to {board}'s progress.",
     "welcome": "Hi {name}, {by} added you to the client board *{board}* as {role}. Send *boards* here any time: you can {can}.",
     "passed_on": "🕒 {name} is free on {day}: {times} ({board})",
+    "joined": "Hi {name}, you're in. I'm Donna, {agent}. You are {role} here: you can {can}.\n\nTap / for the commands, or just "
+              "write to me in your own words.",
 }
+COMMANDS = [("free", "Say when you are free"), ("team", "Who is free tomorrow"), ("boards", "Your client boards"),
+            ("tasks", "Your open tasks"), ("today", "Today's meetings"), ("help", "What you can do here")]
+_CMD = re.compile(r"^/([a-z_]{1,20})(?:@\w+)?(?:\s+(.*))?$", re.I | re.S)
 TOLD_AFTER = 90               # seconds an answer rests before the board's admins get it (a poll sends one event per tick)
 TOLD_WITHIN = 6 * 3600        # an answer older than this is no longer passed on
 RSVP = [
@@ -189,7 +195,7 @@ class TeamLoop:
                 continue
             conv = self.channels.conv_for_contact(m["contact_id"]) if m["reachable"] else None
             if not conv:
-                skipped.append(f"{m['name']} (no WhatsApp, or switched off in Contacts)")
+                skipped.append(f"{m['name']} (hasn't joined on Telegram or WhatsApp, or switched off in Contacts)")
                 continue
             question = text_of(settings, "checkin", name=first_name(m), day=day_label(day), owner=identity.owner_name(settings, self.store))
             if identity.needs_introduction(self.store, conv):  # her first message to them: say who she is, in words
@@ -222,22 +228,22 @@ class TeamLoop:
 
     # ================================================================== a board's own evening ask, and passing answers on
     async def invite(self, board_id: str, contact_id: str, by: str = "") -> dict:
-        """Tell a team member on WhatsApp that they are on a board, and what they can do there. {"ok", "message"}."""
+        """Tell a team member in their chat that they are on a board, and what they can do there. {"ok", "message"}."""
         settings = self._settings()
         board, m = boards.need(self.store, board_id), boards.member(self.store, contact_id)
         role = boards.role_of(self.store, board_id, contact_id)
         if not m or not role:
             return {"ok": False, "message": "They aren't on this board."}
         if not m["reachable"]:
-            return {"ok": False, "message": f"{m['name']} can't be messaged: no WhatsApp number, or switched off in Contacts."}
+            return {"ok": False, "message": f"{m['name']} can't be messaged: they haven't joined on Telegram or WhatsApp, or are switched off in Contacts."}
         text = text_of(settings, "welcome", name=first_name(m), by=by or identity.owner_name(settings, self.store), board=board["name"],
-                       role=boards.ROLES[role].lower(), can=boards.can_words(role), owner=identity.owner_name(settings, self.store))
+                       role=boards.ROLES[role].lower(), can=roles.words(self.store, contact_id, role), owner=identity.owner_name(settings, self.store))
         sent = await self.channels.send_to_contact(contact_id, text)
         if not sent["ok"]:
             return {"ok": False, "message": re.sub(r"^Error:?\s*", "", sent["detail"])}
         boards.mark_invited(self.store, board_id, contact_id)
         audit.record(self.store, "donna", "board.invite", board_id, contact=contact_id, by=by or "owner")
-        return {"ok": True, "message": f"Told {m['name']} on WhatsApp."}
+        return {"ok": True, "message": f"Told {m['name']} on {self._where(contact_id)}."}
 
     async def ask_board(self, board_id: str, day: str | None = None, again: bool = True, skip: str = "") -> dict:
         """Ask the board's team when they are free on `day` (default tomorrow). Those who answered already aren't asked,
@@ -280,7 +286,7 @@ class TeamLoop:
                 continue
             times, to = boards.span_text(json.loads(a["slots"] or "[]")), {}
             for b in boards.boards_of(self.store, a["contact_id"]):
-                for admin in boards.admins(self.store, b["id"]):
+                for admin in roles.board_admins(self.store, b["id"]):
                     if admin != a["contact_id"]:
                         to.setdefault(admin, []).append(b["name"])
             for admin, names in to.items():
@@ -296,10 +302,11 @@ class TeamLoop:
         return self.store.row("SELECT * FROM team_availability WHERE contact_id=? AND asked_at IS NOT NULL AND asked_at>? AND day>=? "
                               "ORDER BY asked_at DESC LIMIT 1", (contact_id, time.time() - ANSWER_SECONDS, today))
 
-    async def _availability_answer(self, conv: dict, contact: dict, day: str, slots: list[list[int]], raw: str) -> str:
+    async def _availability_answer(self, conv: dict, contact: dict, day: str, slots: list[list[int]], raw: str,
+                                   confirm: bool = False) -> str:
         first = not (boards.availability(self.store, contact["id"], day) or {}).get("answered_at")
         boards.set_availability(self.store, contact["id"], day, slots, raw)
-        if first:  # a poll sends one event per tick: thank them once, then just keep the latest answer
+        if first or confirm:  # a poll sends one event per tick: thank them once, then just keep the latest answer
             await self._say(conv, text_of(self._settings(), "thanks", name=first_name(contact), day=day_label(day),
                                           times=boards.span_text(slots)), heard=raw)
         else:
@@ -607,6 +614,11 @@ class TeamLoop:
         raw = (msg.text or text or "").strip()
         today = boards.today(settings).isoformat()
 
+        # 0. a slash command (Telegram's menu): answered in code
+        if not vote and (m := _CMD.match(raw)):
+            if done := await self._command(conv, contact, m.group(1).lower(), (m.group(2) or "").strip(), raw):
+                return done
+
         # 1. the night check-in: ticked bands, typed times, or the numbers of the text menu
         asked = self._open_checkin(cid)
         if vote and (slots := boards.bands_from_votes(selected)) is not None:
@@ -647,9 +659,91 @@ class TeamLoop:
             return "an expired boards menu"
         return None
 
-    # ------------------------------------------------------------------ boards on WhatsApp
+    # ------------------------------------------------------------------ joining, and the slash commands
+    def _where(self, contact_id: str) -> str:
+        """The name of the channel Donna writes to this person on ("Telegram")."""
+        conv = self.channels.conv_for_contact(contact_id)
+        return self.channels.label(conv["channel_id"]) if conv else "chat"
+
+    def commands_for(self, contact_id: str) -> list[tuple[str, str]]:
+        """The command menu for this teammate: only what their role allows."""
+        mine = roles.rights(self.store, contact_id) or {}
+        return [c for c in COMMANDS if not (c[0] == "team" and mine.get("free", "off") == "off")]
+
+    def help_text(self, contact: dict) -> str:
+        cid = contact["id"]
+        lines = [f"You are {roles.article(roles.role_of(self.store, cid))} here. You can {roles.words(self.store, cid)}.", "",
+                 *[f"/{c} · {text}" for c, text in self.commands_for(cid)], "",
+                 "Or just write to me in your own words, for example \"not free after 4 tomorrow\"."]
+        return "\n".join(lines)
+
+    async def welcome(self, conv: dict, contact: dict, kind: str = "member") -> None:
+        """Someone joined with their link: say who Donna is and what they may do, and give them their command menu."""
+        settings = self._settings()
+        if kind == "owner":
+            text = (f"You're the super admin here, {first_name(contact)}. Everything you do in the web app works in this chat too: "
+                    "boards, tasks, the team's free time, your connections. Nobody else gets that.")
+        else:
+            cid = contact["id"]
+            text = text_of(settings, "joined", name=first_name(contact), agent=identity.agent_line(settings),
+                           role=roles.article(roles.role_of(self.store, cid)), can=roles.words(self.store, cid),
+                           owner=identity.owner_name(settings, self.store))
+            try:
+                await self.channels.adapter(conv["channel_id"]).set_commands(conv["external_chat_id"], self.commands_for(cid))
+            except Exception as e:  # noqa: BLE001 - the menu is a convenience; the welcome still goes out
+                log.info("Couldn't set the command menu: %s", e)
+        self.store.add_message(conv["conversation_id"], "assistant", text)
+        await self.channels.send_text(conv, text, author="donna")
+        self.store.execute("UPDATE channel_conversations SET introduced_at=? WHERE id=?", (time.time(), conv["id"]))
+
+    async def _command(self, conv: dict, contact: dict, cmd: str, rest: str, heard: str) -> str | None:
+        cid, settings = contact["id"], self._settings()
+        tomorrow = (boards.today(settings) + timedelta(days=1)).isoformat()
+        if cmd in ("start", "help"):
+            await self._say(conv, self.help_text(contact), heard=heard)
+            return "help"
+        if cmd == "boards":
+            return await self._boards_menu(conv, contact, heard)
+        if cmd == "free":
+            day = boards.parse_day(rest, settings) or tomorrow
+            slots = boards.parse_times(rest) if rest else None
+            if slots is not None:
+                return await self._availability_answer(conv, contact, day, slots, heard, confirm=True)
+            self.store.add_message(conv["conversation_id"], "user", heard)
+            await self._poll(conv, f"When are you free on {day_label(day)}? Tick all that fit, or type times like 7 – 9 pm.",
+                             [b["label"] for b in boards.BANDS], multi=True)
+            boards.mark_asked(self.store, cid, day)
+            return "asked when they are free"
+        if cmd == "team":
+            mine = roles.rights(self.store, cid)
+            if mine["free"] == "off":
+                await self._say(conv, "Your role doesn't include seeing when other people are free.", heard=heard)
+                return "team: not allowed"
+            day = boards.parse_day(rest, settings) or tomorrow
+            rows = boards.team_day(self.store, day)
+            if mine["free"] == "boards":
+                on = {p["contact_id"] for b in roles.boards_of(self.store, cid) for p in boards.people(self.store, b["id"])} | {cid}
+                rows = [t for t in rows if t["contact_id"] in on]
+            await self._say(conv, f"Free on {day_label(day)}\n" + "\n".join(f"• {t['name']}: {t['text']}" for t in rows), heard=heard)
+            return f"team availability for {day}"
+        if cmd == "tasks":
+            lines = [f"• {i['text']} ({b['name']}" + (f" · due {day_label(i['due'])}" if i["due"] else "") + ")"
+                     for b in roles.boards_of(self.store, cid) for i in boards.items(self.store, b["id"])
+                     if not i["done"] and i["assignee"] == cid]
+            await self._say(conv, "Your open tasks\n" + "\n".join(lines[:25]) if lines else "You have no open tasks.", heard=heard)
+            return "their tasks"
+        if cmd == "today":
+            today = boards.today(settings).isoformat()
+            ms = boards.meetings_for(self.store, cid, today, statuses=("booked", "suggested"))
+            await self._say(conv, "Today's meetings\n" + "\n".join(
+                f"• {m['when']} · {m['title']}" + (f"\n  Join: {m['meet_link']}" if m["meet_link"] else "" if m["status"] == "booked" else " (not confirmed)")
+                for m in ms) if ms else "No meetings today.", heard=heard)
+            return "today's meetings"
+        return None
+
+    # ------------------------------------------------------------------ boards in their chat
     async def _boards_menu(self, conv: dict, contact: dict, heard: str) -> str:
-        mine = boards.boards_of(self.store, contact["id"])
+        mine = roles.boards_of(self.store, contact["id"])
         self.store.add_message(conv["conversation_id"], "user", heard)
         if not mine:
             await self._say(conv, f"You aren't on any client board yet. {identity.owner_name(self._settings(), self.store)} can add you.")
@@ -660,16 +754,17 @@ class TeamLoop:
         self._ask(contact["id"], "board")
         return "boards menu"
 
-    def _allowed(self, role: str) -> list[dict]:
-        return [a for a in ACTIONS if role in boards.CAN[a["can"]]]
+    def _allowed(self, contact_id: str, role: str) -> list[dict]:
+        """The menu for this person on a board where their board role is `role` (donna/roles.py decides)."""
+        return [a for a in ACTIONS if roles.can(self.store, contact_id, role, a["can"])]
 
-    def _books(self, role: str) -> bool:
-        """Whether this role's meeting is booked straight away instead of waiting for the owner."""
-        return role in boards.CAN["book"] and bool(self._settings().get("board_admins_book", True))
+    def _books(self, contact_id: str, role: str) -> bool:
+        """Whether this person's meeting is booked straight away instead of waiting for the owner."""
+        return roles.can(self.store, contact_id, role, "book") and bool(self._settings().get("board_admins_book", True))
 
     async def _actions_menu(self, conv: dict, contact: dict, board: dict) -> str:
-        role = boards.role_of(self.store, board["id"], contact["id"]) or "member"
-        await self._poll(conv, f"{board['name']} · what do you need?"[:255], [a["label"] for a in self._allowed(role)])
+        role = roles.board_role(self.store, board["id"], contact["id"]) or "member"
+        await self._poll(conv, f"{board['name']} · what do you need?"[:255], [a["label"] for a in self._allowed(contact["id"], role)])
         self._ask(contact["id"], "action", board["id"])
         return f"boards menu for {board['name']}"
 
@@ -678,14 +773,14 @@ class TeamLoop:
         heard = selected[0] if vote and selected else raw
         owner = identity.owner_name(settings, self.store)
         if prompt["kind"] == "board":
-            mine = boards.boards_of(self.store, cid)[:12]
+            mine = roles.boards_of(self.store, cid)[:12]
             i = self._pick(raw, [b["name"][:100] for b in mine], selected)
             if i is None:
                 return None
             self.store.add_message(conv["conversation_id"], "user", heard)
             return await self._actions_menu(conv, contact, mine[i])
         board = boards.get(self.store, prompt["ref"])
-        role = boards.role_of(self.store, prompt["ref"], cid) if board else None
+        role = roles.board_role(self.store, prompt["ref"], cid) if board else None
         if not board or not role:  # removed from the board, or the board is gone
             self._clear(cid)
             return None
@@ -702,7 +797,7 @@ class TeamLoop:
                 return None
             return await self._meeting_request(conv, contact, board, raw)
         if prompt["kind"] == "addmember":
-            if "add_member" not in {a["id"] for a in self._allowed(role)}:
+            if "add_member" not in {a["id"] for a in self._allowed(cid, role)}:
                 return None
             others = [m for m in boards.members(self.store) if board["id"] not in m["boards"]][:12]
             i = self._pick(raw, [m["name"][:100] for m in others], selected)
@@ -712,11 +807,11 @@ class TeamLoop:
             self._clear(cid)
             invited = await self.invite(board["id"], others[i]["contact_id"], by=contact["display_name"])
             await self._say(conv, f"{others[i]['name']} is now on {board['name']} as a member. "
-                                  + ("I've told them on WhatsApp." if invited["ok"] else f"I couldn't tell them: {invited['message']}"), heard=heard)
+                                  + ("I've told them." if invited["ok"] else f"I couldn't tell them: {invited['message']}"), heard=heard)
             await self.channels.notify_owner(f"{contact['display_name']} added {others[i]['name']} to {board['name']}", "", chat=False)
             return f"added {others[i]['name']} to {board['name']}"
         if prompt["kind"] == "task":      # "Send the quote, for Sneha, by Friday"
-            if vote or len(raw) < 3 or "add_task" not in {a["id"] for a in self._allowed(role)}:
+            if vote or len(raw) < 3 or "add_task" not in {a["id"] for a in self._allowed(cid, role)}:
                 return None
             # Only "for <name>" / "assign to <name>" and "by <day>" are read out of the sentence; the rest is the task.
             words, who, due = raw, None, ""
@@ -736,7 +831,7 @@ class TeamLoop:
             await self.channels.notify_owner(f"{contact['display_name']} added a task on {board['name']}", item["text"], chat=False)
             return f"added a task on {board['name']}"
         if prompt["kind"] == "taskdone":
-            todo = [i for i in boards.items(self.store, board["id"]) if not i["done"]][:12]
+            todo = [i for i in roles.visible_tasks(self.store, cid, {"my_role": role}, boards.items(self.store, board["id"])) if not i["done"]][:12]
             i = self._pick(raw, [t["text"][:100] for t in todo], selected)
             if i is None:
                 return None
@@ -746,7 +841,7 @@ class TeamLoop:
             await self.channels.notify_owner(f"{contact['display_name']} finished a task on {board['name']}", todo[i]["text"], chat=False)
             return f"ticked off a task on {board['name']}"
         if prompt["kind"] == "asktime":   # "10 pm", "21:30" or "off"
-            if vote or "daily_ask" not in {a["id"] for a in self._allowed(role)}:
+            if vote or "daily_ask" not in {a["id"] for a in self._allowed(cid, role)}:
                 return None
             at = evening_time(raw)
             if at is None:
@@ -761,7 +856,7 @@ class TeamLoop:
                                              "the board, under People." if at else "")
             return f"evening ask for {board['name']}: {at or 'off'}"
         # kind == "action"
-        allowed = self._allowed(role)
+        allowed = self._allowed(cid, role)
         i = self._pick(raw, [a["label"] for a in allowed], selected)
         if i is None:
             return None
@@ -769,7 +864,8 @@ class TeamLoop:
         self._clear(cid)
         today = boards.today(settings).isoformat()
         if action == "status":
-            await self._say(conv, boards.digest(self.store, board), heard=heard)
+            mine = roles.rights(self.store, cid, role)
+            await self._say(conv, boards.digest(self.store, board, only_for="" if mine["tasks"] == "board" else cid), heard=heard)
         elif action == "recent":
             recent = boards.entries(self.store, board["id"], 6)
             await self._say(conv, f"*{board['name']}* · recent progress\n" + ("\n".join(
@@ -797,7 +893,7 @@ class TeamLoop:
             await self._say(conv, f"Send the task for {board['name']} in one message. You can add who it's for and a day, "
                                   "for example: \"Send the quotation, for Sneha, by Friday\".", heard=heard)
         elif action == "task_done":
-            todo = [i for i in boards.items(self.store, board["id"]) if not i["done"]][:12]
+            todo = [i for i in roles.visible_tasks(self.store, cid, {"my_role": role}, boards.items(self.store, board["id"])) if not i["done"]][:12]
             if not todo:
                 await self._say(conv, f"{board['name']} has no open tasks.", heard=heard)
             else:
@@ -817,7 +913,7 @@ class TeamLoop:
                                   "next day? For example \"10 pm\". Send \"off\" to stop.", heard=heard)
         elif action == "schedule":
             self._ask(cid, "meet", board["id"])
-            ending = "book it." if self._books(role) else f"ask {owner} to confirm."
+            ending = "book it." if self._books(cid, role) else f"ask {owner} to confirm."
             await self._say(conv, f"When, and what about? For example: \"tomorrow, 30 min, quote review\". I'll find a time when "
                                   f"everyone on {board['name']} is free and {ending}", heard=heard)
         elif action == "add_member":
@@ -868,8 +964,8 @@ class TeamLoop:
         m = boards.create_meeting(self.store, board["id"], title or f"{board['name']} sync", day, minutes, start,
                                   requested_by=contact["display_name"])
         m = await self.place(m["id"])
-        role = boards.role_of(self.store, board["id"], contact["id"]) or "member"
-        if m["start"] and self._books(role):   # a board admin's meeting doesn't wait for the owner
+        role = roles.board_role(self.store, board["id"], contact["id"]) or "member"
+        if m["start"] and self._books(contact["id"], role):   # a board admin's meeting doesn't wait for the owner
             res = await self.book(m["id"], actor=f"contact:{contact['id']}")
             if res["ok"]:
                 m = res["meeting"]

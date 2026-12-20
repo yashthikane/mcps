@@ -22,14 +22,14 @@ def mother(store, **extra):
 def test_introductions_follow_relationship_language_and_script(store):
     aai = mother(store)
     assert identity.introduction(aai, SETTINGS) == \
-        "Namaskar Aai! Mi Donna, Yashraj chi personal AI assistant boltey. Tumhala kay madat karu shakte?"
+        "Namaskar Aai! Mi Donna, Yashraj sobat kaam karnari AI agent boltey. Tumhala kay madat karu shakte?"
     deva = contacts.update(store, aai["id"], {"script": "devanagari"})
-    assert identity.introduction(deva, SETTINGS).startswith("नमस्कार Aai! मी Donna, Yashrajची पर्सनल AI असिस्टंट")
+    assert identity.introduction(deva, SETTINGS).startswith("नमस्कार Aai! मी Donna, Yashraj सोबत काम करणारी AI एजंट")
     friend = contacts.create(store, "Suryanshu", mode="auto", relationship="friend", language="Marathi")
-    assert identity.introduction(friend, SETTINGS).startswith("Hey Suryanshu! Mi Donna, Yashraj chi personal AI assistant. Kay scene aahe?")
+    assert identity.introduction(friend, SETTINGS).startswith("Hey Suryanshu! Mi Donna, Yashraj sobat kaam karnari AI agent. Kay scene aahe?")
     client = contacts.create(store, "Rahul", mode="auto", relationship="client")
     intro = identity.introduction(client, SETTINGS)
-    assert intro.startswith("Hello Rahul! This is Donna, Yashraj's personal AI assistant. How may I assist you?")
+    assert intro.startswith("Hello Rahul! This is Donna, an AI agent working with Yashraj. How may I assist you?")
     custom = contacts.update(store, client["id"], {"intro_message": "Good evening, Donna here for Yashraj."})
     assert identity.introduction(custom, SETTINGS) == "Good evening, Donna here for Yashraj."
 
@@ -51,7 +51,7 @@ async def test_family_contact_gets_an_honest_introduction_once(mgr, store, monke
     mother(store)
     await deliver(mgr, incoming("Hello", name="Aai"))
     first = FakeChannel.sent[0].text
-    assert first.startswith("Namaskar Aai! Mi Donna, Yashraj chi personal AI assistant boltey.")
+    assert first.startswith("Namaskar Aai! Mi Donna, Yashraj sobat kaam karnari AI agent boltey.")
     prompt = calls[0]["messages"][0]["content"]
     assert "You are NOT Yashraj" in prompt and "Address them as \"Aai\"" in prompt and "Romanized Marathi" in prompt \
         or "Roman letters" in prompt
@@ -79,7 +79,7 @@ async def test_business_contact_gets_a_professional_identity(mgr, store, monkeyp
     c = contact(store, sender="222", name="Rahul")
     contacts.update(store, c["id"], {"relationship": "client", "relationship_label": "Client at ABC Company"})
     await deliver(mgr, incoming("Hi, we need a website for our company", sender="222", name="Rahul"))
-    assert FakeChannel.sent[0].text.startswith("Hello Rahul! This is Donna, Yashraj's personal AI assistant.")
+    assert FakeChannel.sent[0].text.startswith("Hello Rahul! This is Donna, an AI agent working with Yashraj.")
     prompt = calls[0]["messages"][0]["content"]
     assert "Tone: professional, clear and helpful" in prompt and "Formality: formal" in prompt
     req = contact_requests.list_all(store)[0]

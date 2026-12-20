@@ -540,3 +540,56 @@ button.bb-pt:hover .b-av{transform:scale(1.08)}
   .bb-nums .bb-t{grid-column:span 12}
 }
 @media (prefers-reduced-motion:reduce){.bb *{transition:none!important}}
+
+/* ---- Team: Donna on Telegram, roles and rights (donna/roles.py) ---- */
+.tg-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#7dd3fc;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.28)}
+.rolep{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;font-size:10.5px;font-weight:600;letter-spacing:.02em;border:1px solid;vertical-align:1px}
+.rolep.r-admin{color:#d8b4fe;background:rgba(168,85,247,.16);border-color:rgba(168,85,247,.45)}
+.rolep.r-lead{color:#7dd3fc;background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.35)}
+.rolep.r-member{color:var(--donna-text-secondary,#c4bfd6);background:rgba(148,163,184,.10);border-color:rgba(148,163,184,.30)}
+.rolep.r-intern{color:#fcd34d;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.30)}
+.roleseg{display:grid;grid-template-columns:repeat(4,1fr)}
+.select.sm,.input.sm{height:28px;font-size:11.5px;padding:0 8px;width:auto;min-width:0}
+.select.sm{padding-right:22px}
+.input.sm.num{width:74px;text-align:right;font-family:var(--font-mono)}
+.select.chg,.rr .chg .select,.rr .chg .input{border-color:var(--donna-accent-bright)}
+.own{border:1px solid var(--donna-border);border-radius:12px;padding:0 12px;background:var(--donna-surface)}
+.own summary{display:flex;align-items:baseline;gap:10px;padding:10px 0;cursor:pointer;list-style:none;font-size:12.5px}
+.own summary::-webkit-details-marker{display:none}
+.own summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:1.5px solid var(--donna-text-muted);border-bottom:1.5px solid var(--donna-text-muted);transform:rotate(45deg);transition:transform .15s}
+.own[open] summary::after{transform:rotate(225deg)}
+.ownrow{padding:6px 0;border-top:1px solid var(--donna-border)}
+.ownrow .select.sm{width:190px}
+.ownrow .input.sm.num{width:190px}
+.tgbox{border:1px solid var(--donna-border);border-radius:12px;padding:12px;background:var(--donna-surface);display:flex;flex-direction:column;gap:10px}
+.linkbox{display:flex;flex-direction:column;gap:6px}
+.lrow{display:flex;gap:8px;align-items:center}
+.lrow .input{flex:1;min-width:0}
+dialog.roles-dlg{width:min(940px,calc(100vw - 32px))}
+.rr-wrap{overflow-x:auto;border:1px solid var(--donna-border);border-radius:12px;background:var(--donna-surface)}
+.rr{min-width:820px}
+.rr-row{display:grid;grid-template-columns:minmax(230px,1fr) 92px repeat(4,128px);align-items:center;gap:0 8px;padding:7px 12px;border-top:1px solid var(--donna-border)}
+.rr-row>span{display:flex;align-items:center;justify-content:center;min-width:0}
+.rr-row>span:first-child{display:block}
+.rr-row b{display:block;font-size:12.5px;font-weight:500}
+.rr-row small{display:block;font-size:11px;color:var(--donna-text-muted);line-height:1.35}
+.rr-head{border-top:0;position:sticky;top:0;background:var(--donna-surface);z-index:1;padding-top:10px;padding-bottom:10px}
+.rr-head>span{flex-direction:column;text-align:center}
+.rr-head b{font-weight:600}
+.rr-group{padding:8px 12px 6px;font:600 10px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--donna-accent-bright);background:rgba(168,85,247,.07);border-top:1px solid var(--donna-border)}
+.rr .you{color:#86efac;font-size:11.5px}
+.rr .no{color:var(--donna-text-muted)}
+.rr .select.sm{width:100%}
+.rr-row.locked b{color:var(--donna-text-muted);font-weight:400}
+.rr-row>span:first-child{position:sticky;left:0;background:var(--donna-surface);z-index:1}
+@media (max-width:640px){
+  .rr{min-width:690px}
+  .rr-row{grid-template-columns:150px repeat(4,120px)}
+  .rr .you{display:none}
+  .ownrow .select.sm,.ownrow .input.sm.num{width:150px}
+}
+.col2{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card.grp .keep{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:400;color:var(--donna-text-muted)}
+.mem.grow-row{flex-wrap:wrap}
+.card.grp .gsel{width:100%;order:3}
+.card.grp .gnote{margin-top:10px}

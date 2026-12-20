@@ -275,7 +275,7 @@ def greeting(contact: dict, settings: dict, store, status: dict, now: float | No
     """The away greeting: who Donna is, why the owner is busy, and how to reach her."""
     addr = identity.profile(contact, settings)["address_as"]
     owner = identity.owner_name(settings, store)
-    lines = [f"Hi {addr}! I'm {identity.ASSISTANT}, {owner}'s personal AI assistant 👋",
+    lines = [f"Hi {addr}! I'm {identity.ASSISTANT}, an AI agent working with {owner} 👋",
              f"{phrase(status, settings, store, now)}."]
     tip = f" or type {identity.trigger_of(settings)} anytime to talk to me" if settings.get("greeting_mention_trigger", True) \
         and settings.get("require_trigger", True) else ""

@@ -216,7 +216,7 @@ async def test_checkin_asks_each_member_once_and_introduces_donna_first(team, st
     out = await team.checkin()
     assert out["asked"] == ["Rohan Kulkarni", "Sneha Patil"] and out["skipped"] == []
     first, poll = texts("201")
-    assert first.startswith("Hello Rohan Kulkarni! I'm Donna, Yashraj's personal AI assistant.\n\nHi Rohan, when are you free tomorrow")
+    assert first.startswith("Hello Rohan Kulkarni! I'm Donna, the AI agent for Yashraj's team.\n\nHi Rohan, when are you free tomorrow")
     assert "🌆 Evening (5 – 9 pm)" in poll and "Reply with the numbers." in poll
     assert (await team.checkin())["asked"] == [] and len(texts("201")) == 2  # not asked twice
     assert boards.availability(store, team.rohan, day)["asked_at"] and calls == []  # no model call
@@ -415,7 +415,9 @@ async def test_the_boards_menu_shows_only_what_the_role_allows(team, store, monk
     await deliver(mgr_of(team), incoming("boards", sender="202", name="Sneha"))
     menu = texts("202")[-1]
     assert menu.startswith("Kaveri Clinics · what do you need?") and "📝 Log an update" in menu
-    assert "Schedule a meeting" not in menu and "Add a team member" not in menu and "Team availability" not in menu
+    # a Member (roles.DEFAULTS): sees who is free and may ask for a meeting (it waits for the owner); no tasks for others, no people
+    assert "Schedule a meeting" in menu and "Team availability" in menu
+    assert "Add a team member" not in menu and "Add a task" not in menu and "Ask the team" not in menu and "evening" not in menu.lower()
     await deliver(mgr_of(team), incoming("📊 Status", sender="202", name="Sneha", mtype="choice"))
     assert texts("202")[-1].startswith("*Kaveri Clinics* · stage: Lead")
     await deliver(mgr_of(team), incoming("@donna boards", sender="201", name="Rohan"))
@@ -447,10 +449,10 @@ async def test_an_admin_adds_an_existing_team_member_and_picks_between_boards(te
     assert texts("201")[-1].startswith("Add who to Kaveri Clinics?") and "Jyotiraditya Kale" in texts("201")[-1]
     await deliver(mgr_of(team), incoming("Jyotiraditya Kale", sender="201", name="Rohan", mtype="choice"))
     assert boards.role_of(store, team.board["id"], jk["id"]) == "member"
-    assert texts("201")[-1] == "Jyotiraditya Kale is now on Kaveri Clinics as a member. I've told them on WhatsApp."
+    assert texts("201")[-1] == "Jyotiraditya Kale is now on Kaveri Clinics as a member. I've told them."
     welcome = texts("203")[-1]   # the new member hears about it from Donna, with what a member can do
     assert "Rohan Kulkarni added you to the client board *Kaveri Clinics* as member." in welcome and "Send *boards*" in welcome
-    assert "log updates and tick off tasks" in welcome and "add team members" not in welcome
+    assert "log updates, tick off tasks" in welcome and "add team members" not in welcome
     # on Pulse Fitness he is only a member: no "add" there
     await deliver(mgr_of(team), incoming("boards", sender="201", name="Rohan"))
     await deliver(mgr_of(team), incoming("2", sender="201", name="Rohan"))
@@ -601,9 +603,9 @@ async def test_the_owner_adds_someone_and_donna_welcomes_them(team, store):
     assert (await team.invite(team.board["id"], jk["id"]))["message"] == "They aren't on this board."
     boards.add_team_person(store, team.board["id"], jk["id"], "admin")
     assert next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == jk["id"])["invited_at"] is None
-    assert await team.invite(team.board["id"], jk["id"]) == {"ok": True, "message": "Told Jyotiraditya Kale on WhatsApp."}
+    assert await team.invite(team.board["id"], jk["id"]) == {"ok": True, "message": "Told Jyotiraditya Kale on FakeChat."}
     said = texts("203")[-1]
-    assert said.startswith("Hello Jyotiraditya Kale! I'm Donna, Yashraj's personal AI assistant.")   # her first message to him
+    assert said.startswith("Hello Jyotiraditya Kale! I'm Donna, the AI agent for Yashraj's team.")   # her first message to him
     assert "Hi Jyotiraditya, Yashraj added you to the client board *Kaveri Clinics* as board admin. Send *boards* here any time" in said
     assert "ask them for their schedule, ask for a meeting and add team members." in said
     assert next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == jk["id"])["invited_at"]
@@ -616,7 +618,7 @@ async def test_the_owner_adds_someone_and_donna_welcomes_them(team, store):
     team_loop.service = team
     try:
         out = await board_tools.add_board_person("kaveri", "sneha", kind="team", role="lead", invite=True)
-        assert out == "Sneha Patil is now team lead on Kaveri Clinics. Told Sneha Patil on WhatsApp."
+        assert out == "Sneha Patil is now team lead on Kaveri Clinics. Told Sneha Patil on FakeChat."
         assert "added you to the client board *Kaveri Clinics* as team lead" in texts("202")[-1]
         assert (await board_tools.update_board("kaveri", daily_ask="21:30")).startswith("Updated Kaveri Clinics: daily ask.")
         assert boards.get(store, team.board["id"])["ask_time"] == "21:30"
@@ -659,11 +661,11 @@ async def test_a_team_member_works_on_their_own_board_with_donna(team, store, ch
     task = boards.add_item(store, team.board["id"], "Booking flow wireframes", team.sneha)
     # "what can I do here?": her role and what it allows, from her boards only; no message is taken for the owner
     seen = await chat("202", "Sneha", "what all can I do on the client board?", ("my_boards", {}))
-    assert {"my_boards", "board_info", "log_board_progress", "board_task"} <= set(seen["tools"])
-    assert not {"board_admin", "request_board_meeting", "board_status", "create_board", "update_board", "delete_board"} & set(seen["tools"])
-    assert "Sneha Patil is on Yashraj's team" in seen["prompt"] and "- Kaveri Clinics: member. Can see the status and progress" in seen["prompt"]
+    assert {"my_boards", "board_info", "log_board_progress", "board_task", "request_board_meeting", "my_availability", "team_free"} <= set(seen["tools"])
+    assert not {"board_admin", "board_status", "create_board", "update_board", "delete_board"} & set(seen["tools"])
+    assert "Sneha Patil is on Yashraj's team (workspace role: Member)" in seen["prompt"] and "- Kaveri Clinics: member. Can see the status and progress" in seen["prompt"]
     assert "Never record a request" in seen["prompt"] and "Pulse" not in seen["prompt"]
-    assert "Kaveri Clinics" in seen["results"][0] and "their role: member. Can see the status and progress, log updates and tick off tasks." in seen["results"][0]
+    assert "Kaveri Clinics" in seen["results"][0] and "their role: member. Can see the status and progress, log updates, tick off tasks, see when the team is free and ask for a meeting." in seen["results"][0]
     assert "Pulse" not in seen["results"][0]
     # the board itself: who the client is and what is offered, never the owner's private context
     seen = await chat("202", "Sneha", "where does kaveri stand?", ("board_info", {"about": "status"}))
@@ -681,7 +683,7 @@ async def test_a_team_member_works_on_their_own_board_with_donna(team, store, ch
     before = len(boards.items(store, team.board["id"]))
     seen = await chat("202", "Sneha", "add a task for rohan and move the stage",
                       ("board_task", {"action": "add", "text": "Fix the server", "assign_to": "Rohan"}), ("board_admin", {"action": "stage", "value": "next"}))
-    assert "Their role on Kaveri Clinics is member, which doesn't allow this (it needs: board admin or team lead)" in seen["results"][0]
+    assert "Their role (Member, member on Kaveri Clinics) doesn't allow this" in seen["results"][0]
     assert len(boards.items(store, team.board["id"])) == before and boards.get(store, team.board["id"])["stage"] == team.board["stage"]
     assert store.row("SELECT target FROM audit_log WHERE action='tool.denied' ORDER BY id DESC")["target"] == "board_admin"
 
@@ -697,7 +699,7 @@ async def test_a_board_admin_runs_the_board_through_donna(team, store, chat):
                       ("board_task", {"action": "add", "text": "Send the quotation", "assign_to": "sneha", "due": "tomorrow"}),
                       ("board_admin", {"action": "stage", "value": "next"}))
     assert {"board_admin", "request_board_meeting"} <= set(seen["tools"]) and "- Kaveri Clinics: board admin." in seen["prompt"]
-    assert seen["results"][0] == "Jyotiraditya Kale is now on Kaveri Clinics as a member. They were told on WhatsApp."
+    assert seen["results"][0] == "Jyotiraditya Kale is now on Kaveri Clinics as a member. They were told."
     assert "Rohan Kulkarni added you to the client board *Kaveri Clinics* as member" in texts("203")[-1]
     item = next(i for i in boards.items(store, team.board["id"]) if i["text"] == "Send the quotation")
     assert (item["assignee"], item["due"]) == (team.sneha, day) and seen["results"][1].startswith(f"Added to Kaveri Clinics: #{item['id']} Send the quotation · for Sneha Patil")
@@ -715,7 +717,10 @@ async def test_a_board_admin_runs_the_board_through_donna(team, store, chat):
     # a lead's meeting waits for the owner, and the result tells Donna not to call it booked
     role(store, team, team.sneha, "lead")
     seen = await chat("202", "Sneha", "set up a design sync day after tomorrow", ("request_board_meeting", {"title": "Design sync", "day": "day after tomorrow"}))
-    assert "board_admin" not in seen["tools"] and "It is NOT booked yet: it waits for Yashraj to confirm" in seen["results"][0]
+    # (a lead has board_admin for "ask the team now"; moving the stage or adding people with it is refused)
+    assert "board_admin" in seen["tools"] and "It is NOT booked yet: it waits for Yashraj to confirm" in seen["results"][0]
+    seen = await chat("202", "Sneha", "move us on", ("board_admin", {"action": "stage", "value": "next"}))
+    assert "doesn't allow this" in seen["results"][0]
     assert boards.meetings(store, board_id=team.board["id"], statuses=("suggested",))[0]["title"] == "Design sync"
 
 
@@ -728,11 +733,12 @@ async def test_board_tools_are_only_for_people_on_a_board(team, store, chat):
     seen = await chat("999", "Yashraj", "what is on kaveri?")                        # the owner's phone keeps the owner's tools
     assert not permissions.TEAM_TOOLS & set(seen["tools"])
     assert all(permissions.decide(None, runtime_tools.find(n)) == "deny" for n in permissions.TEAM_TOOLS)   # nor the web chat
-    assert permissions.TEAM_TOOLS == team_tools.NAMES == set(team_tools.NEEDS)
+    assert permissions.TEAM_TOOLS == team_tools.NAMES == set(team_tools.NEEDS) | {"my_availability", "team_free", "remind", "group_history"}
     p = next(p for p in boards.people(store, team.board["id"]) if p["contact_id"] == team.sneha)       # taken off the board: nothing left
     boards.remove_person(store, team.board["id"], p["id"])
     seen = await chat("202", "Sneha", "what is the status?", ("board_info", {"about": "status"}))
-    assert not permissions.TEAM_TOOLS & set(seen["tools"]) and "Kaveri" not in str(seen["results"])
+    # still on the team: her own free time and the team's, a reminder for herself, and no board
+    assert permissions.TEAM_TOOLS & set(seen["tools"]) == {"my_availability", "team_free", "remind"} and "Kaveri" not in str(seen["results"])
 
 
 # ------------------------------------------------------------------------------ the clock
@@ -779,7 +785,8 @@ def test_boards_and_team_api(tmp_path, monkeypatch):
     from donna.app import app
     app.state.db_path = tmp_path / "api.db"
     with TestClient(app) as c:
-        assert c.post("/api/v1/team/members", json={"name": "Rohan"}).status_code == 400  # needs a number
+        assert c.post("/api/v1/team/members", json={"name": " "}).status_code == 400  # needs a name
+        assert c.post("/api/v1/team/members", json={"name": "Rohan", "phone": "12", "role": "boss"}).status_code == 400
         r = c.post("/api/v1/team/members", json={"name": "Rohan Kulkarni", "phone": "+91 98000 00005", "email": "rohan@example.com",
                                                  "title": "Backend", "job_hours": {"days": [0, 1, 2, 3, 4], "start": "10:00", "end": "19:00"}})
         assert r.status_code == 200, r.text

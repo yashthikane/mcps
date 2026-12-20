@@ -260,6 +260,8 @@ def _member(row: dict | None, store) -> dict | None:
     return {"contact_id": row["contact_id"], "name": c.get("display_name", ""), "address_as": c.get("address_as") or "",
             "email": row["email"], "title": row["title"], "job_hours": json.loads(row["job_hours"] or "{}"),
             "checkin": bool(row["checkin"]), "phone": phone, "mode": c.get("mode", "disabled"), "paused": bool(c.get("paused")),
+            "role": row.get("role") or "member", "switches": json.loads(row.get("rights") or "{}"),   # donna/roles.py
+            "channels": sorted({i["channel_id"] for i in idents}),
             "reachable": bool(idents) and c.get("mode") != "disabled" and not c.get("paused"),
             "boards": [r["board_id"] for r in store.rows("SELECT board_id FROM board_people WHERE contact_id=?", (row["contact_id"],))]}
 
@@ -912,9 +914,10 @@ def rule_suggestions(store, board: dict, now: float | None = None) -> list[dict]
     return out[:3]
 
 
-def digest(store, board: dict, entries_limit: int = 8, brief: tuple[str, ...] = ()) -> str:
-    """The board in a few lines, for a status reply on WhatsApp and as context for the model.
-    `brief` names the parts of the client brief to include (none for the team's WhatsApp status)."""
+def digest(store, board: dict, entries_limit: int = 8, brief: tuple[str, ...] = (), only_for: str = "") -> str:
+    """The board in a few lines, for a status reply in a chat and as context for the model.
+    `brief` names the parts of the client brief to include (none for the team's menu status); `only_for` (a contact
+    id) keeps only that person's open tasks and the ones nobody has yet."""
     lines = [f"*{board['name']}* · stage: {board['stage']}"]
     facts = [f"{k}: {board['props'][k]}" for k in ("industry", "location", "website", "since") if brief and board["props"].get(k)]
     if facts:
@@ -927,7 +930,8 @@ def digest(store, board: dict, entries_limit: int = 8, brief: tuple[str, ...] = 
         lines.append("Recent:")
         lines += [f"• {datetime.fromtimestamp(e['at']).strftime('%d %b')}: {e['text'][:160]}" for e in recent[:4]]
     open_items = [i["text"] + (f" ({', '.join(x for x in (i['assignee_name'], i['due'] and 'due ' + day_label(i['due'])) if x)})"
-                               if i["assignee_name"] or i["due"] else "") for i in items(store, board["id"]) if not i["done"]]
+                               if i["assignee_name"] or i["due"] else "") for i in items(store, board["id"])
+                  if not i["done"] and (not only_for or i["assignee"] in ("", only_for))]
     if open_items:
         lines.append("Open: " + "; ".join(open_items[:5]))
     nxt = meetings(store, board_id=board["id"], start_day=today(store.settings()).isoformat(), statuses=("booked", "suggested"))

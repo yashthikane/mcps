@@ -72,7 +72,8 @@ CONTACT_ONLY = {"record_request", "update_request", "suggest_meeting_slots"}
 # Board tools for a team member's own chat (donna/team_tools.py). No capability switch: being on a board with a role
 # is the permission, and the tools check that role again on every call. `TurnContext.team_tools` names the ones this
 # person's roles allow at all.
-TEAM_TOOLS = {"my_boards", "board_info", "log_board_progress", "board_task", "request_board_meeting", "board_admin"}
+TEAM_TOOLS = {"my_boards", "board_info", "log_board_progress", "board_task", "request_board_meeting", "board_admin",
+              "my_availability", "team_free", "remind", "group_history"}
 # Tools that write only on this computer and whose result rides along with the reply: they may run while Donna
 # drafts a reply for approval, because nothing reaches the contact until the owner sends the draft.
 DRAFTABLE = {"generate_image", "create_document"}
@@ -99,6 +100,7 @@ class TurnContext:
     intro_needed: bool = False              # Donna hasn't introduced herself in this chat yet
     approvals: list = field(default_factory=list)  # approvals created during the turn
     team_tools: set = field(default_factory=set)   # a team member on a client board: the board tools their roles allow
+    group: dict | None = None               # a turn in a group chat (donna/groups.py): everyone there reads the answer
 
     @property
     def is_contact(self) -> bool:
@@ -145,6 +147,8 @@ def decide(ctx: TurnContext | None, tool, args: dict | None = None) -> str:
         return "deny" if tool.name in CONTACT_ONLY | TEAM_TOOLS else "allow"
     if ctx.no_tools or tool.name in OWNER_ONLY:
         return "deny"
+    if ctx.group is not None and tool.name not in TEAM_TOOLS:
+        return "deny"   # a group chat: only the team's own tools, whoever is asking (the owner included)
     if tool.name in TEAM_TOOLS:
         if tool.name not in ctx.team_tools or (ctx.suggest_only and tool.writes):
             return "deny"

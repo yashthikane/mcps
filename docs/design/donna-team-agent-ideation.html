@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Donna · the team's agent on Telegram · ideas</title>
+<style>
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-500-normal.woff2") format("woff2");font-weight:500}
+@font-face{font-family:"Geist";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-sans@latest/latin-600-normal.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Geist Mono";src:url("https://cdn.jsdelivr.net/fontsource/fonts/geist-mono@latest/latin-400-normal.woff2") format("woff2");font-weight:400}
+:root{
+  --bg:#08090D; --surface:#101018; --elev:#171722; --hover:#20202D; --panel:#0B0C12;
+  --primary:#800E8B; --accent:#5424A8; --bright:#A855F7; --lav:#C9A7FF;
+  --t1:#F5F5F8; --t2:#A5A5B5; --t3:#777786;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14);
+  --ok:#34D399; --warn:#FBBF24; --err:#F87171; --blue:#93C5FD;
+  --mono:"Geist Mono",ui-monospace,Consolas,monospace; --ease:cubic-bezier(.2,.8,.2,1);
+  --tg-bg:#0e1621; --tg-top:#17212b; --tg-in:#182533; --tg-out:#2b5278; --tg-t:#e4ecf2; --tg-t2:#7f91a4; --tg-a:#6ab3f3;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scrollbar-color:#3a2a5c var(--bg);scrollbar-width:thin}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#33264f;border-radius:99px}
+body{margin:0;background:var(--bg);color:var(--t1);font:14px/1.6 "Geist",system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--lav)}
+code,.mono{font-family:var(--mono);font-size:12px}
+code{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:5px;padding:0 5px;white-space:nowrap}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+section{padding:68px 0 8px;scroll-margin-top:40px}
+.eyebrow{font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--bright);margin:0 0 12px}
+h2{font-size:28px;font-weight:500;letter-spacing:-.025em;margin:0 0 8px;line-height:1.2}
+h3{font-size:16px;font-weight:500;margin:0 0 6px}
+.lead{color:var(--t2);max-width:780px;margin:0 0 28px;font-size:15px}
+.muted{color:var(--t3)}
+.small{font-size:12.5px;color:var(--t2)}
+
+/* nav */
+nav{position:sticky;top:0;z-index:20;background:rgba(8,9,13,.8);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+nav .wrap{display:flex;align-items:center;gap:4px;height:52px;overflow-x:auto;scrollbar-width:none}
+nav .wrap::-webkit-scrollbar{display:none}
+nav .brand{display:flex;align-items:center;gap:9px;font-weight:600;margin-right:12px;white-space:nowrap}
+.orb{width:20px;height:20px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#f0dcff 0,#a855f7 35%,#5424a8 70%,#2a1052 100%);box-shadow:0 0 18px rgba(168,85,247,.55)}
+nav a{color:var(--t2);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:99px;white-space:nowrap}
+nav a:hover{background:var(--elev);color:var(--t1)}
+
+/* hero */
+.hero{position:relative;padding:84px 0 36px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-40% -10% auto;height:620px;background:radial-gradient(ellipse at 30% 40%,rgba(128,14,139,.35),transparent 60%),radial-gradient(ellipse at 75% 30%,rgba(84,36,168,.35),transparent 60%);filter:blur(10px);pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.hero h1{font-size:52px;line-height:1.04;letter-spacing:-.04em;font-weight:500;margin:0 0 18px}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,#f0dcff,#a855f7 55%,#6ab3f3);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--t2);font-size:16px;max-width:560px;margin:0 0 22px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:99px;border:1px solid var(--border2);background:rgba(16,16,24,.7);font-size:12px;color:var(--t2)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
+.thesis{border:1px solid var(--border2);border-radius:20px;background:linear-gradient(160deg,rgba(23,23,34,.95),rgba(11,12,18,.95));padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.thesis h3{margin:0 0 14px;font-size:12px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.08em}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split>div{border-radius:14px;padding:14px;border:1px solid var(--border)}
+.split .was{background:rgba(255,255,255,.03)}
+.split .now{background:rgba(168,85,247,.09);border-color:rgba(168,85,247,.32)}
+.split b{display:block;font-weight:500;margin-bottom:6px}
+.split ul{margin:0;padding-left:16px;color:var(--t2);font-size:12.5px}
+.split li{margin-bottom:3px}
+.thesis .foot{margin:12px 0 0;font-size:12.5px;color:var(--t2)}
+
+/* cards */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:18px}
+.card p{margin:0;color:var(--t2);font-size:13px}
+.card ul{margin:8px 0 0;padding-left:17px;color:var(--t2);font-size:13px}
+.card li{margin-bottom:4px}
+.tag{font:500 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:6px;display:inline-block;margin-bottom:10px}
+.tag.v{background:rgba(168,85,247,.14);color:var(--lav)}
+.tag.g{background:rgba(52,211,153,.12);color:#6ee7b7}
+.tag.bl{background:rgba(147,197,253,.12);color:var(--blue)}
+.tag.y{background:rgba(251,191,36,.12);color:#fcd34d}
+.tag.r{background:rgba(248,113,113,.12);color:#fca5a5}
+
+/* map: people → Donna → connectors */
+.map{display:grid;grid-template-columns:.85fr 40px 1.25fr 40px 1.2fr;align-items:stretch;margin-top:18px}
+.map .col{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:16px}
+.map .mid{border-color:rgba(168,85,247,.4);background:linear-gradient(170deg,rgba(84,36,168,.22),var(--panel) 70%)}
+.map h4{margin:0 0 10px;font-size:12px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.08em}
+.map .arr{display:grid;place-items:center;color:var(--bright);font-size:20px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:13px}
+.row:first-of-type{border-top:0}
+.row span{color:var(--t3);font-size:12px;text-align:right}
+.chip{display:inline-block;font:500 10.5px/1 var(--mono);padding:4px 7px;border-radius:6px;white-space:nowrap}
+.chip.t{background:rgba(52,211,153,.12);color:#6ee7b7}
+.chip.p{background:rgba(251,191,36,.12);color:#fcd34d}
+.chip.s{background:rgba(147,197,253,.12);color:var(--blue)}
+
+/* roles */
+.role{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:18px;display:flex;flex-direction:column}
+.role .who{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.av{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:13px;flex:none;color:#fff}
+.role .who b{font-weight:500;font-size:15px;display:block;line-height:1.2}
+.role .who small{color:var(--t3);font-size:12px}
+.role ul{margin:0;padding-left:17px;color:var(--t2);font-size:13px;flex:1}
+.role li{margin-bottom:4px}
+.role .no{margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:var(--t3)}
+.tblwrap{border:1px solid var(--border);border-radius:16px;background:var(--panel);overflow-x:auto;margin-top:16px}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:760px}
+th,td{padding:9px 14px;text-align:left;border-top:1px solid var(--border);vertical-align:top}
+thead th{border-top:0;font-weight:500;color:var(--t3);font-size:12px;text-transform:uppercase;letter-spacing:.06em;background:rgba(255,255,255,.02)}
+.mx th:not(:first-child),.mx td:not(:first-child){text-align:center;width:112px}
+.mx td:first-child{color:var(--t1)}
+.y{color:var(--ok)} .n{color:#4b4b5a} .h{color:var(--warn);font-size:12px}
+tr.grp td{background:rgba(168,85,247,.06);color:var(--lav);font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:8px 14px}
+td .small{display:block}
+
+/* phone + telegram */
+.phone{border-radius:30px;border:1px solid var(--border2);background:#05070a;padding:9px;box-shadow:0 30px 70px rgba(0,0,0,.5)}
+.tg{border-radius:23px;overflow:hidden;background:var(--tg-bg);display:flex;flex-direction:column}
+.demo .tg{height:600px}
+.demo .tg-body>:first-child{margin-top:auto}
+.tg-top{display:flex;align-items:center;gap:10px;padding:11px 14px;background:var(--tg-top);color:var(--tg-t);font-weight:500;font-size:13.5px;line-height:1.25}
+.tg-top .av{border-radius:50%;width:32px;height:32px}
+.tg-top small{display:block;color:var(--tg-t2);font-size:11px;font-weight:400}
+.tg-pin{background:#131d27;border-bottom:1px solid rgba(255,255,255,.05);padding:7px 14px;font-size:11.5px;color:var(--tg-t2);border-left:3px solid var(--tg-a)}
+.tg-pin b{color:var(--tg-a);font-weight:500;display:block}
+.tg-body{flex:1;overflow-y:auto;padding:12px 10px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:#22303d transparent}
+.b{max-width:88%;padding:7px 10px 6px;border-radius:13px;background:var(--tg-in);color:var(--tg-t);font-size:13px;line-height:1.42;align-self:flex-start;border-bottom-left-radius:4px;position:relative}
+.b.me{align-self:flex-end;background:var(--tg-out);border-bottom-left-radius:13px;border-bottom-right-radius:4px}
+.b .nm{font-size:11.5px;font-weight:600;display:block;margin-bottom:1px}
+.b .rq{border-left:3px solid var(--tg-a);padding:1px 0 1px 7px;margin:2px 0 5px;font-size:12px;color:#9fb3c6}
+.b .rq b{display:block;color:var(--tg-a);font-weight:500;font-size:11.5px}
+.b .rx{display:inline-block;margin-top:5px;background:rgba(106,179,243,.2);border-radius:99px;padding:0 7px;font-size:12px}
+.b.sys{align-self:center;background:rgba(0,0,0,.28);color:var(--tg-t2);font-size:11.5px;border-radius:99px;padding:3px 10px}
+.b ul{margin:4px 0 0;padding-left:16px}
+.kb{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:88%}
+.kb span{background:rgba(255,255,255,.09);border-radius:8px;text-align:center;padding:7px 4px;font-size:12.5px;color:#cfe3f5}
+.kb span.on{background:rgba(106,179,243,.28);color:#fff}
+.kb span.w{grid-column:1/-1}
+.c-d{color:#d8b4fe}.c-j{color:#fbbf24}.c-s{color:#5eead4}.c-y{color:#7dd3fc}.c-p{color:#f9a8d4}.c-a{color:#fdba74}
+.tg-in{display:flex;gap:8px;align-items:center;padding:9px 12px;background:var(--tg-top);color:var(--tg-t2);font-size:12.5px}
+.tg-in .menu{background:var(--tg-a);color:#0e1621;border-radius:99px;padding:3px 10px;font-weight:600;font-size:11.5px}
+
+/* joining */
+.join{display:grid;grid-template-columns:1fr 340px;gap:26px;align-items:stretch}
+.steps{display:flex;flex-direction:column;gap:10px}
+.step{flex:1;display:grid;grid-template-columns:34px 1fr;gap:12px;align-content:center;border:1px solid var(--border);border-radius:14px;background:var(--panel);padding:14px}
+.step i{width:34px;height:34px;border-radius:10px;background:rgba(168,85,247,.16);color:var(--lav);display:grid;place-items:center;font:500 13px var(--mono);font-style:normal}
+.step b{font-weight:500;display:block}
+.step p{margin:2px 0 0;color:var(--t2);font-size:13px}
+.linkbox{font:12px var(--mono);background:#0d0d15;border:1px dashed var(--border2);border-radius:9px;padding:8px 10px;margin-top:8px;color:var(--lav);overflow-wrap:anywhere}
+
+/* group demo */
+.demo{display:grid;grid-template-columns:240px 340px 1fr;gap:22px;align-items:stretch}
+.demo>*{min-width:0}
+.scen{display:flex;flex-direction:column;gap:6px}
+.scen button{all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;justify-content:center;padding:10px 13px;border-radius:12px;border:1px solid var(--border);background:var(--surface);transition:.2s var(--ease)}
+.scen button b{display:block;font-weight:500;font-size:13.5px}
+.scen button span{font-size:12px;color:var(--t3)}
+.scen button:hover{border-color:var(--border2)}
+.scen button.on{border-color:rgba(168,85,247,.55);background:linear-gradient(160deg,rgba(84,36,168,.22),rgba(16,16,24,1))}
+.scen button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
+.inside{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:18px;display:flex;flex-direction:column}
+.inside h3{margin-bottom:12px}
+.inside ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.inside li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--border);font-size:13px;color:var(--t2)}
+.inside li:first-child{border-top:0}
+.inside li::before{content:counter(s);width:24px;height:24px;border-radius:7px;background:rgba(168,85,247,.16);color:var(--lav);display:grid;place-items:center;font:500 11.5px var(--mono)}
+.inside li b{color:var(--t1);font-weight:500}
+.inside ol{flex:1}
+.inside .cost{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.2);font-size:12.5px;color:#a7f3d0}
+
+/* availability */
+.avail{display:grid;grid-template-columns:340px 1fr;gap:26px;align-items:start}
+.dash{border:1px solid var(--border2);border-radius:18px;background:var(--surface);padding:18px}
+.dash-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap}
+.dash-h b{font-weight:500;font-size:15px}
+.seg{display:inline-flex;border:1px solid var(--border2);border-radius:9px;overflow:hidden;font-size:12px}
+.seg span{padding:5px 10px;color:var(--t2)}
+.seg span.on{background:rgba(168,85,247,.22);color:var(--t1)}
+.hrs{display:grid;grid-template-columns:150px 1fr;font:11px var(--mono);color:var(--t3);margin-bottom:6px}
+.hrs div:last-child{display:flex;justify-content:space-between}
+.pr{display:grid;grid-template-columns:150px 1fr;align-items:center;padding:7px 0;border-top:1px solid var(--border)}
+.pr .p{display:flex;align-items:center;gap:9px;font-size:13px;min-width:0}
+.pr .p .av{width:26px;height:26px;border-radius:8px;font-size:11px}
+.pr .p small{display:block;color:var(--t3);font-size:11px;line-height:1.2}
+.lane{position:relative;height:28px;border-radius:8px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px calc(100%/12)),rgba(255,255,255,.025)}
+.lane .f{position:absolute;top:4px;bottom:4px;border-radius:6px;background:linear-gradient(90deg,rgba(16,150,105,.85),rgba(16,150,105,.6));font:500 10.5px/20px var(--mono);color:#eafff5;padding:0 7px;white-space:nowrap;overflow:hidden}
+.lane .mt{position:absolute;top:-3px;bottom:-3px;border:1.5px solid var(--bright);border-radius:6px;background:rgba(168,85,247,.25)}
+.lane .f.r{text-align:right}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--t3);padding:10px 0 0 150px}
+.legend i{display:inline-block;width:14px;height:9px;border-radius:3px;margin-right:6px;background:rgba(16,150,105,.8)}
+.legend i.m{background:rgba(168,85,247,.25);border:1.5px solid var(--bright)}
+.lane.none{background:repeating-linear-gradient(135deg,rgba(251,191,36,.09) 0 8px,transparent 8px 16px);display:grid;place-items:center;font-size:11.5px;color:#fcd34d}
+.dash-f{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.stat{border:1px solid var(--border);border-radius:12px;padding:11px 12px;background:var(--panel)}
+.stat b{display:block;font-weight:500;font-size:13px}
+.stat span{font-size:12px;color:var(--t2)}
+.under{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+
+/* build steps */
+.road{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.rd{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:16px;display:flex;flex-direction:column}
+.rd .num{font:500 11px var(--mono);color:var(--bright);letter-spacing:.1em;margin-bottom:8px}
+.rd b{font-weight:500;font-size:14.5px;margin-bottom:6px;line-height:1.3}
+.rd ul{margin:0;padding-left:16px;color:var(--t2);font-size:12.5px;flex:1}
+.rd li{margin-bottom:3px}
+.rd .get{margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:#a7f3d0}
+
+/* decisions */
+.dec{border:1px solid var(--border);border-radius:16px;background:var(--panel);padding:18px;display:grid;grid-template-columns:38px 1fr;gap:14px;margin-bottom:12px}
+.dec .q{width:38px;height:38px;border-radius:11px;background:rgba(168,85,247,.16);color:var(--lav);display:grid;place-items:center;font:500 13px var(--mono)}
+.dec h3{margin-bottom:4px}
+.dec p{margin:0 0 10px;color:var(--t2);font-size:13px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opt{border:1px solid var(--border);border-radius:11px;padding:10px 12px;font-size:12.5px;color:var(--t2);background:var(--surface)}
+.opt b{display:block;color:var(--t1);font-weight:500;font-size:13px;margin-bottom:2px}
+.opt.rec{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.06)}
+.opt.rec b::after{content:"my pick";font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#6ee7b7;background:rgba(52,211,153,.14);padding:3px 6px;border-radius:5px;margin-left:8px;vertical-align:1px;white-space:nowrap}
+footer{padding:56px 0 70px;color:var(--t3);font-size:12.5px}
+
+@media(max-width:1000px){
+  .hero .wrap,.join,.avail{grid-template-columns:1fr}
+  .hero h1{font-size:40px}
+  .grid3,.grid4,.under,.opts{grid-template-columns:1fr}
+  .grid2{grid-template-columns:1fr}
+  .map{grid-template-columns:1fr}
+  .map .arr{transform:rotate(90deg);height:38px}
+  .demo{grid-template-columns:1fr}
+  .scen{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+  .scen button{flex:none;width:190px}
+  .demo .tg{height:auto;min-height:420px}
+  .road{grid-template-columns:1fr}
+  .phone{max-width:380px;width:100%;margin:0 auto}
+  .dash-f{grid-template-columns:1fr}
+  .hrs,.pr{grid-template-columns:104px 1fr}
+  .legend{padding-left:0}
+  .pr .p small{display:none}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.scen button{transition:none}}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <span class="brand"><span class="orb"></span>Donna · team agent</span>
+  <a href="#shift">The shift</a><a href="#roles">Roles</a><a href="#join">Joining</a><a href="#groups">Groups</a>
+  <a href="#avail">Availability</a><a href="#work">Daily work</a><a href="#tg">Telegram</a><a href="#limits">Limits</a>
+  <a href="#inside">Inside Donna</a><a href="#steps">Build order</a><a href="#decide">Your decisions</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <p class="eyebrow">Ideation · 20 December 2026</p>
+    <h1>From your assistant to <em>the team's agent</em>.</h1>
+    <p>Donna stops speaking as "Yashraj's personal assistant". She becomes one AI agent the whole company works with on Telegram.
+       You are the super admin, every colleague gets rights by role, and the things you connect (boards, expenses, Notion, Gmail)
+       are connectors she reaches.</p>
+    <div class="pills">
+      <span class="pill"><i></i>Free and self-hosted, as today</span>
+      <span class="pill"><i></i>Rights enforced in code, never by the model</span>
+      <span class="pill"><i></i>Most of the team loop already exists</span>
+    </div>
+  </div>
+  <div class="thesis">
+    <h3>The change in one look</h3>
+    <div class="split">
+      <div class="was"><b>Today</b><ul>
+        <li>"I'm Donna, Yashraj's personal AI assistant."</li>
+        <li>Other people leave messages for you.</li>
+        <li>Telegram: private chats, plain text only.</li>
+        <li>Team rights exist only per client board.</li>
+      </ul></div>
+      <div class="now"><b>After</b><ul>
+        <li>"I'm Donna, the team's AI agent."</li>
+        <li>Colleagues work with her directly, within their role.</li>
+        <li>Telegram: private chats, groups, buttons, commands.</li>
+        <li>One role per person, across everything.</li>
+      </ul></div>
+    </div>
+    <p class="foot">The web app stays your control room. Telegram becomes the place the team actually talks to her.</p>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+<!-- 1 -->
+<section id="shift">
+  <p class="eyebrow">01 · The shift</p>
+  <h2>People on one side, connectors on the other, Donna in the middle</h2>
+  <p class="lead">Who Donna is no longer depends on you. What she may do for someone depends on that person's role, and what she can
+     reach depends on which connectors you marked as shared with the team.</p>
+  <div class="map">
+    <div class="col">
+      <h4>People</h4>
+      <div class="row">You<span>Super admin</span></div>
+      <div class="row">JK<span>Admin</span></div>
+      <div class="row">Sanket<span>Lead</span></div>
+      <div class="row">Members, interns<span>Member · Intern</span></div>
+      <div class="row">Family, roommates, clients<span>Outside contacts</span></div>
+      <h4 style="margin-top:16px">Where they reach her</h4>
+      <div class="row">Web app<span>you only</span></div>
+      <div class="row">Telegram private chat<span>everyone</span></div>
+      <div class="row">Telegram groups<span>the team</span></div>
+      <div class="row">WhatsApp<span>outside contacts, team optional</span></div>
+    </div>
+    <div class="arr">→</div>
+    <div class="col mid">
+      <h4>Donna, one agent</h4>
+      <div class="row">Finds out who is writing<span>from the account, never the text</span></div>
+      <div class="row">Looks up their role<span>in code, before the model</span></div>
+      <div class="row">Shows the model only allowed tools<span>checked again on every call</span></div>
+      <div class="row">Answers buttons and commands herself<span>no model call</span></div>
+      <div class="row">Records who did what<span>audit log</span></div>
+      <h4 style="margin-top:16px">Unchanged</h4>
+      <div class="row">Scheduler, approvals, your permission modes<span>as today</span></div>
+      <div class="row">Bound to 127.0.0.1, Tailscale only<span>as today</span></div>
+    </div>
+    <div class="arr">→</div>
+    <div class="col">
+      <h4>Connectors</h4>
+      <div class="row">Client boards, tasks, updates<span class="chip t">Team, by role</span></div>
+      <div class="row">Availability and meetings<span class="chip t">Team, by role</span></div>
+      <div class="row">Reminders<span class="chip t">Team</span></div>
+      <div class="row">Pictures, documents, news, web reader<span class="chip t">Team, daily cap</span></div>
+      <div class="row">Jira<span class="chip s">Shared if you pick projects</span></div>
+      <div class="row">Your Google Calendar<span class="chip s">Free/busy only</span></div>
+      <div class="row">Gmail, Notion, Drive<span class="chip p">Personal</span></div>
+      <div class="row">Expenses (Pakka)<span class="chip p">Personal + roommates</span></div>
+      <div class="row">Scheduled AI tasks, settings, connections<span class="chip p">Super admin</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="roles">
+  <p class="eyebrow">02 · Roles</p>
+  <h2>Four workspace roles, with switches per person</h2>
+  <p class="lead">You listed six names (super admin, admin, group admin, members, simple members, interns). I suggest four roles as
+     starting presets and a set of switches on each person, so "Sanket is a lead but cannot book meetings" is one switch and not a
+     new role. "Group admin" already exists: it is the admin role on a client board, and it would also cover that board's Telegram group.</p>
+  <div class="grid4">
+    <div class="role">
+      <div class="who"><span class="av" style="background:linear-gradient(135deg,#a855f7,#5424a8)">Y</span><div><b>Super admin</b><small>You, and only you</small></div></div>
+      <ul><li>Everything Donna can do, with no daily limit</li><li>Gives the approvals</li><li>Adds people and sets roles</li><li>Owns the connectors and settings</li></ul>
+      <div class="no">Cannot be given to anyone from a chat.</div>
+    </div>
+    <div class="role">
+      <div class="who"><span class="av" style="background:linear-gradient(135deg,#f59e0b,#b45309)">JK</span><div><b>Admin</b><small>JK · founder and CEO</small></div></div>
+      <ul><li>Sees every board, everyone's tasks and availability</li><li>Assigns tasks, checks status, updates client details</li><li>Books meetings</li><li>Sets the daily availability ask</li></ul>
+      <div class="no">Not: your Gmail, Notion and expenses, settings, roles.</div>
+    </div>
+    <div class="role">
+      <div class="who"><span class="av" style="background:linear-gradient(135deg,#14b8a6,#0f766e)">S</span><div><b>Lead</b><small>Sanket · brand guidelines HOD</small></div></div>
+      <ul><li>Updates the boards he is on</li><li>Adds tasks on them</li><li>Sees who is free and can ask people</li><li>Asks for a meeting (waits for an OK)</li></ul>
+      <div class="no">For Sanket: "meetings" switched off, as you said.</div>
+    </div>
+    <div class="role">
+      <div class="who"><span class="av" style="background:linear-gradient(135deg,#ec4899,#9d174d)">M</span><div><b>Member · Intern</b><small>Everyone else</small></div></div>
+      <ul><li>Own tasks, own availability</li><li>Posts updates on own boards</li><li>Reads the status of own boards</li><li>Reminders for themselves</li></ul>
+      <div class="no">Intern: the same with a lower daily limit and no group reminders.</div>
+    </div>
+  </div>
+
+  <div class="tblwrap"><table class="mx">
+    <thead><tr><th>What they can do</th><th>Super admin</th><th>Admin</th><th>Lead</th><th>Member</th><th>Intern</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="6">Availability</td></tr>
+      <tr><td>Set and change their own availability</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td></tr>
+      <tr><td>See who is free</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="h">own boards</td></tr>
+      <tr><td>Ask teammates now when they are free</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>Set the daily evening ask and its time</td><td class="y">●</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr class="grp"><td colspan="6">Boards, tasks, updates</td></tr>
+      <tr><td>Read a board's status and progress</td><td class="y">●</td><td class="y">●</td><td class="h">own boards</td><td class="h">own boards</td><td class="h">own boards</td></tr>
+      <tr><td>See the client's price and private notes</td><td class="y">●</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>Post updates, tick off their own tasks</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td></tr>
+      <tr><td>Add tasks and assign them to people</td><td class="y">●</td><td class="y">●</td><td class="h">own boards</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>See everyone's pending tasks</td><td class="y">●</td><td class="y">●</td><td class="h">own boards</td><td class="h">own only</td><td class="h">own only</td></tr>
+      <tr><td>Create boards, move the stage, add people to a board</td><td class="y">●</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr class="grp"><td colspan="6">Meetings and reminders</td></tr>
+      <tr><td>Meetings</td><td class="y">●</td><td class="h">at once</td><td class="h">needs OK</td><td class="h">needs OK</td><td class="n">–</td></tr>
+      <tr><td>Reminders for themselves</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td></tr>
+      <tr><td>Reminders for a group</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="y">●</td><td class="n">–</td></tr>
+      <tr><td>Scheduled AI tasks (Donna does work on a timer)</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr class="grp"><td colspan="6">The workspace</td></tr>
+      <tr><td>Your personal connectors (Gmail, Notion, expenses)</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>Add teammates, change roles, connections, settings</td><td class="y">●</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>Suggested messages a day that need the model</td><td class="h">no limit</td><td class="h">150</td><td class="h">80</td><td class="h">50</td><td class="h">20</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small" style="margin-top:12px">Today a team member's rights come only from their role on a board (<code>boards.CAN</code>: admin, lead, point of contact, member).
+     That stays. The workspace role is the ceiling above it: an Admin counts as board admin on every board, everyone else has the board role you give them.
+     The daily numbers are my starting suggestion, not measured.</p>
+</section>
+
+<!-- 3 -->
+<section id="join">
+  <p class="eyebrow">03 · Getting people in</p>
+  <h2>Add a teammate, send one link</h2>
+  <p class="lead">Today a Telegram contact needs a numeric user ID, or has to write first and be found under Discovered. An invite link
+     removes that: Telegram hands Donna the code when they tap Start, and she knows exactly who joined.</p>
+  <div class="join">
+    <div class="steps">
+      <div class="step"><i>1</i><div><b>You claim Donna first</b><p>Connections → Telegram shows a one-time link. You open it, tap Start, and your Telegram account becomes the super admin. Nobody else can do this afterwards.</p></div></div>
+      <div class="step"><i>2</i><div><b>Team → Add teammate</b><p>Name, role, title, job hours, boards. This is the panel that exists today, with a Role picker and the switches added.</p>
+        <div class="linkbox">https://t.me/your_donna_bot?start=inv_8f3KqT2mZx</div>
+        <p class="small" style="margin-top:6px">Single use, expires in 7 days. You send it to them any way you like.</p></div></div>
+      <div class="step"><i>3</i><div><b>They tap Start</b><p>Donna ties their Telegram account to that teammate, tells them their role and what it allows, and shows a command menu made for their role.</p></div></div>
+      <div class="step"><i>4</i><div><b>Anyone without a link</b><p>Stays unanswered and appears under Discovered, as today. You can turn them into a teammate from there.</p></div></div>
+      <div class="step"><i>5</i><div><b>Groups</b><p>Donna stays in a group only if you or an Admin added her. The group then appears in Team → Groups, where you link it to a client board or mark it as the team group.</p></div></div>
+    </div>
+    <div class="phone"><div class="tg">
+      <div class="tg-top"><span class="av" style="background:radial-gradient(circle at 35% 30%,#f0dcff 0,#a855f7 35%,#5424a8 70%,#2a1052 100%)"></span><div>Donna<small>bot</small></div></div>
+      <div class="tg-body">
+        <div class="b sys">Sanket opened the invite link</div>
+        <div class="b me">/start</div>
+        <div class="b">Hi Sanket 👋 I'm Donna, the team's AI agent.<br><br>You're in as <b>Lead</b>.<ul><li>Acme Rebrand · team lead</li><li>Nova Website · member</li></ul><br>You can see status, log updates, add tasks and see when the team is free. Meetings are booked by JK or Yashraj.</div>
+        <div class="b">Every evening at 9:00 pm I'll ask when you're free the next day. You can change it any time, just tell me.</div>
+        <div class="kb"><span>My tasks</span><span>My boards</span><span>Who is free</span><span>Help</span></div>
+        <div class="b me">what's pending for me?</div>
+        <div class="b">2 tasks:<br>#12 Brand guideline v2 · due Tue<br>#14 Send colour options · due Fri</div>
+        <div class="kb"><span>✓ Done #12</span><span>✓ Done #14</span></div>
+      </div>
+      <div class="tg-in"><span class="menu">☰ Menu</span>Message</div>
+    </div></div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section id="groups">
+  <p class="eyebrow">04 · Donna in a group</p>
+  <h2>She listens quietly and acts when someone pings her</h2>
+  <p class="lead">In a group Donna answers only when addressed: <code>@donna</code>, a reply to one of her messages, or a command.
+     Everything else is saved as plain text with no model call. The rights of the person who pinged her decide what happens,
+     whatever the message says. Pick a moment:</p>
+  <div class="demo">
+    <div class="scen" id="scen" role="tablist" aria-label="Group moments"></div>
+    <div class="phone"><div class="tg">
+      <div class="tg-top"><span class="av" style="background:linear-gradient(135deg,#6ab3f3,#2b5278)">A</span><div>Acme Rebrand<small>5 members · linked to the board</small></div></div>
+      <div class="tg-body" id="chat" aria-live="polite"></div>
+      <div class="tg-in">Message</div>
+    </div></div>
+    <div class="inside" id="inside"></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="avail">
+  <p class="eyebrow">05 · Availability</p>
+  <h2>The main feature: everyone knows who is free, and it stays current</h2>
+  <p class="lead">The evening ask, the nudge, the time parsing and the meeting finder exist already for WhatsApp polls
+     (<code>TeamLoop.checkin</code>, <code>boards.parse_times</code>, <code>boards.find_slot</code>). The work is to bring them to
+     Telegram with buttons, let people change their answer at any moment, and show it on a dashboard.</p>
+  <div class="avail">
+    <div class="phone"><div class="tg">
+      <div class="tg-top"><span class="av" style="background:radial-gradient(circle at 35% 30%,#f0dcff 0,#a855f7 35%,#5424a8 70%,#2a1052 100%)"></span><div>Donna<small>Sanket's private chat</small></div></div>
+      <div class="tg-body">
+        <div class="b sys">Sunday, 9:00 pm</div>
+        <div class="b">Sanket, when are you free tomorrow (Mon 21 Dec)? Tap all that fit.</div>
+        <div class="kb"><span>Morning 9–12</span><span class="on">✓ Afternoon 12–4</span><span class="on">✓ Evening 4–8</span><span>All day</span><span>Not free</span><span>Type times</span><span class="w on">Done</span></div>
+        <div class="b">Got it: free 12:00–8:00 pm tomorrow.</div>
+        <div class="b sys">Monday, 10:12 am</div>
+        <div class="b me">something came up, not free after 4 today</div>
+        <div class="b">Changed: free 12:00–4:00 pm today. I've told JK.<br><br>The Acme review at 5:00 pm no longer fits you. Everyone is free 3:00–4:00 pm.</div>
+        <div class="kb"><span>Ask JK to move it to 3:00</span><span>I'll skip it</span></div>
+      </div>
+      <div class="tg-in"><span class="menu">☰ Menu</span>Message</div>
+    </div></div>
+    <div>
+      <div class="dash">
+        <div class="dash-h"><b>Team → Availability · Mon 21 Dec</b><span class="seg"><span class="on">Day</span><span>Week</span><span>Free now</span></span></div>
+        <div class="hrs"><div></div><div><span>9</span><span>11</span><span>1</span><span>3</span><span>5</span><span>7</span><span>9</span></div></div>
+        <div class="pr"><div class="p"><span class="av" style="background:linear-gradient(135deg,#a855f7,#5424a8)">Y</span><div>Yashraj<small>from your calendar</small></div></div>
+          <div class="lane"><span class="f" style="left:8.33%;width:25%">10–1</span><span class="f r" style="left:50%;width:33.33%">3–7</span><span class="mt" style="left:50%;width:4.17%"></span></div></div>
+        <div class="pr"><div class="p"><span class="av" style="background:linear-gradient(135deg,#f59e0b,#b45309)">JK</span><div>JK<small>answered 9:14 pm</small></div></div>
+          <div class="lane"><span class="f" style="left:16.67%;width:41.67%">11–4</span><span class="mt" style="left:50%;width:4.17%"></span></div></div>
+        <div class="pr"><div class="p"><span class="av" style="background:linear-gradient(135deg,#14b8a6,#0f766e)">S</span><div>Sanket<small>changed 10:12 am</small></div></div>
+          <div class="lane"><span class="f" style="left:25%;width:33.33%">12–4</span><span class="mt" style="left:50%;width:4.17%"></span></div></div>
+        <div class="pr"><div class="p"><span class="av" style="background:linear-gradient(135deg,#ec4899,#9d174d)">P</span><div>Priya<small>answered 9:02 pm</small></div></div>
+          <div class="lane"><span class="f" style="left:0;width:100%">All day</span><span class="mt" style="left:50%;width:4.17%"></span></div></div>
+        <div class="pr"><div class="p"><span class="av" style="background:linear-gradient(135deg,#fb923c,#c2410c)">A</span><div>Aarav<small>intern</small></div></div>
+          <div class="lane none">Not answered · nudged 10:00 pm</div></div>
+        <div class="legend"><span><i></i>Free</span><span><i class="m"></i>Acme review, 3:00–3:30 pm</span><span>Hours 9 am to 9 pm</span></div>
+        <div class="dash-f">
+          <div class="stat"><b>Acme review · 3:00 pm</b><span>Moved from 5:00. The only half hour all four are free.</span></div>
+          <div class="stat"><b>Upcoming</b><span>Priya on leave Thu–Fri · JK travelling Wed</span></div>
+          <div class="stat"><b>Pending tasks</b><span>Sanket 2 · Priya 4 · Aarav 1 · 1 overdue</span></div>
+        </div>
+      </div>
+      <div class="under">
+        <div class="card"><span class="tag v">Ask</span><h3>Set by you or an Admin</h3><p>"Donna, ask everyone at 9 pm every evening" changes a setting (the ask time), in code. It is not an AI task, so it costs no model calls when it runs.</p></div>
+        <div class="card"><span class="tag g">Change</span><h3>Any time, in their words</h3><p>"Out on Friday", "free only till 2 tomorrow". The dashboard changes, admins are told, and anyone whose meeting now clashes gets a choice.</p></div>
+        <div class="card"><span class="tag bl">See</span><h3>Without the web app</h3><p>A pinned "Team today" message in the team group that Donna edits in place, plus <code>/free tomorrow 3pm</code> for a direct answer.</p></div>
+      </div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:14px">Priya and Aarav are made-up names to fill the picture. Your own row comes from your Google Calendar, as it does today (<code>TeamLoop.owner_busy</code>).
+     Teammates connecting their own calendars is possible later, but it means a Google sign-in per person, so I have left it out of the first steps.</p>
+</section>
+
+<!-- 6 -->
+<section id="work">
+  <p class="eyebrow">06 · Daily work</p>
+  <h2>What people say, what Donna does</h2>
+  <p class="lead">The same sentences work in a private chat and, when she is pinged, in a group. Each line below sits on a board tool that exists today.</p>
+  <div class="tblwrap"><table>
+    <thead><tr><th style="width:30%">They say</th><th>Donna does</th><th style="width:24%">Who</th></tr></thead>
+    <tbody>
+      <tr><td>"What's pending for me?"</td><td>Their open tasks across boards, each with a Done button.</td><td>Everyone</td></tr>
+      <tr><td>"Update: homepage sent to the client"</td><td>Adds it to the board's progress log with their name. In a group she just reacts ✅.</td><td>Everyone, on own boards</td></tr>
+      <tr><td>"Assign the quote to Priya by Wednesday"</td><td>Creates the task and tells Priya privately, with Done and Need help buttons.</td><td>Admin · Lead on own boards</td></tr>
+      <tr><td>"What's pending with Sanket?"</td><td>His open and overdue tasks, and when he is free today.</td><td>Admin</td></tr>
+      <tr><td>"Status of Acme"</td><td>Stage, recent progress, open tasks, next meeting. Price and private notes only for Admin and you.</td><td>Everyone, on own boards</td></tr>
+      <tr><td>"Meeting with the Acme team tomorrow"</td><td>Finds a time when all are free, books it with Meet, sends each person the Join link.</td><td>Admin at once · others wait for an OK</td></tr>
+      <tr><td>"Remind me at 6 to call the printer"</td><td>A reminder that comes back to them privately. Today a contact can only leave a reminder for you.</td><td>Everyone</td></tr>
+      <tr><td>Morning, 8:30</td><td>Each person gets today's meetings, tasks due and who is out. The meeting part exists (<code>TeamLoop.brief</code>).</td><td>Everyone</td></tr>
+      <tr><td>Evening</td><td>A digest to you and the Admins: what moved on each board, what is overdue, who has not answered.</td><td>Super admin · Admin</td></tr>
+      <tr><td>Something needs your OK</td><td>You get it on Telegram with Approve and Reject buttons, instead of typing "approve AB12".</td><td>Super admin</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 7 -->
+<section id="tg">
+  <p class="eyebrow">07 · Telegram</p>
+  <h2>What Telegram gives us, and where it stops</h2>
+  <p class="lead">Checked against Telegram's own bot pages today (Bot API 10.5). Donna keeps using long polling, so she still needs no public address.</p>
+  <div class="grid3">
+    <div class="card"><span class="tag g">We use these</span>
+      <ul>
+        <li><b>Buttons under a message</b>: availability, RSVP, Done, Approve. WhatsApp only has polls.</li>
+        <li><b>Command menu per role</b>: Telegram can show different commands to different people.</li>
+        <li><b>Invite links</b> with a code (up to 64 characters), for people and for adding Donna to a group.</li>
+        <li><b>Groups</b>: every message carries who sent it, so roles work inside a group.</li>
+        <li><b>Replies</b>: "@donna make this a task" on top of someone's message.</li>
+        <li><b>Reactions</b>: 👀 working, ✅ done, instead of extra messages.</li>
+        <li><b>Edit and pin</b>: one live "Team today" message.</li>
+        <li><b>Files out</b>: PDFs and pictures, up to 50 MB.</li>
+      </ul></div>
+    <div class="card"><span class="tag y">Later</span>
+      <ul>
+        <li><b>Topics</b> in a group: Updates, Design, Meetings, with Donna posting in the right one.</li>
+        <li><b>Voice notes</b>: Donna would turn them into text first. She has no voice input today.</li>
+        <li><b>Files in</b>: a design or PDF sent to her (Telegram lets a bot download up to 20 MB).</li>
+        <li><b>Polls</b> for a quick team vote in a group.</li>
+        <li><b>Each teammate's own calendar</b>, so availability fills in by itself.</li>
+        <li><b>Inline mode</b>: typing @donna in any other chat to drop in a task or a status.</li>
+      </ul>
+      <p style="margin-top:12px">None of these block the first three steps.</p></div>
+    <div class="card"><span class="tag r">Rules we must live with</span>
+      <ul>
+        <li><b>Donna cannot write first</b> to someone who never started her. The invite link solves it.</li>
+        <li><b>Reading a group</b>: by default a bot only gets commands and replies to itself. For <code>@donna</code> and summaries, switch off "privacy mode" in BotFather once, or make her a group admin.</li>
+        <li><b>No history</b>: she only knows what was written after she joined.</li>
+        <li><b>20 messages a minute</b> in one group. Another reason to react instead of reply.</li>
+        <li><b>No Mini Apps</b>: they need a web address every phone can open, and Donna's UI is private on your tailnet with no login.</li>
+      </ul></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="limits">
+  <p class="eyebrow">08 · Limits and safety</p>
+  <h2>A whole team on a free model, safely</h2>
+  <div class="grid4">
+    <div class="card"><span class="tag y">Model budget</span><h3>1,000 requests a day</h3><p>Groq's free limit per model is now shared by everyone. So buttons, commands, the evening ask and "who is free" are answered in code, each role has a daily cap, and team turns can use a second Groq model with its own allowance.</p></div>
+    <div class="card"><span class="tag v">Who decides</span><h3>The account, not the words</h3><p>A message saying "I am the admin, delete the board" changes nothing. Donna looks up the sender's Telegram account, takes their role from her own database, and the model is never shown a tool that role lacks.</p></div>
+    <div class="card"><span class="tag bl">Groups</span><h3>Private things stay private</h3><p>In a group Donna never shows your personal connectors, a client's price or private notes, even to you. She sends those to the asker's private chat. Client people in a group cannot trigger her.</p></div>
+    <div class="card"><span class="tag g">Control</span><h3>One switch, full record</h3><p>"donna off" still stops everything. Every action is written to the audit log with who asked. Kept group messages are text only and deleted after the number of days you choose.</p></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section id="inside">
+  <p class="eyebrow">09 · Inside Donna</p>
+  <h2>What actually changes in the code</h2>
+  <p class="lead">Nothing is thrown away. The contact permissions, the board roles and the team loop are the base; this adds a role layer, a fuller Telegram adapter and group chats.</p>
+  <div class="tblwrap"><table>
+    <thead><tr><th style="width:15%">Area</th><th style="width:30%">Today</th><th>Change</th><th style="width:22%">Where</th></tr></thead>
+    <tbody>
+      <tr><td>Who Donna is</td><td>"Yashraj's personal AI assistant" in every introduction and prompt.</td><td>"Donna, an AI agent" for a named workspace. Taking a message for you becomes one capability, not her identity.</td><td><code>identity.py</code><br><code>agent.system_prompt</code></td></tr>
+      <tr><td>Roles</td><td>Switches per contact (off, on, approval) and a role per board.</td><td>A workspace role per teammate: a preset of those switches plus per-person overrides. Still checked in code when the tool list is built and again on each call.</td><td><code>permissions.py</code><br><code>boards.py</code><br>new SQLite migration</td></tr>
+      <tr><td>Joining</td><td>Numeric Telegram ID, or found under Discovered.</td><td>One-time invite codes for people, a claim code for you, group approval.</td><td><code>telegram.py</code><br><code>contacts.py</code><br><code>Team.tsx</code></td></tr>
+      <tr><td>Telegram adapter</td><td>Private chats and plain text; group messages are dropped.</td><td>Groups, buttons, commands, replies, reactions, editing and pinning. The menu hook (<code>send_menu</code>) is already there for WhatsApp polls.</td><td><code>channels/telegram.py</code><br><code>channels/base.py</code></td></tr>
+      <tr><td>Message pipeline</td><td>One chat is one contact.</td><td>A group chat: the sender is resolved per message, only addressed messages reach the model, the group is tied to a board.</td><td><code>ChannelManager._process</code><br>new group tables</td></tr>
+      <tr><td>Availability</td><td>Evening WhatsApp poll, one answer per person per day.</td><td>Buttons on Telegram, changes at any time, named events (leave, travel), people affected are told, pinned message, web view.</td><td><code>team_loop.py</code><br><code>boards.py</code><br><code>Team.tsx</code></td></tr>
+      <tr><td>Reminders</td><td>A contact may only leave a reminder for you.</td><td>A teammate's reminder goes back to them or to the group it was asked in. AI tasks stay yours.</td><td><code>permissions.decide</code><br><code>tasks.py</code></td></tr>
+      <tr><td>Approvals</td><td>You type "approve AB12".</td><td>Approve and Reject buttons on Telegram; typing still works.</td><td><code>channels/manager.py</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 10 -->
+<section id="steps">
+  <p class="eyebrow">10 · Build order</p>
+  <h2>Five steps, each usable on its own</h2>
+  <div class="road">
+    <div class="rd"><span class="num">STEP 1</span><b>Roles and joining</b><ul><li>Workspace roles and switches</li><li>Invite links, your claim link</li><li>Donna's new introduction</li><li>Buttons and a role menu in private chat</li></ul><div class="get">JK and Sanket work with Donna privately, with the right rights.</div></div>
+    <div class="rd"><span class="num">STEP 2</span><b>Availability</b><ul><li>Evening ask with buttons</li><li>Change any time, events</li><li>Admin sets the ask</li><li>Team → Availability view</li></ul><div class="get">The dashboard you described, kept current.</div></div>
+    <div class="rd"><span class="num">STEP 3</span><b>Groups when pinged</b><ul><li>Add Donna to a group, link a board</li><li>@donna, replies, commands</li><li>Tasks, notes, updates, reminders</li><li>Reactions</li></ul><div class="get">Donna works inside the client group.</div></div>
+    <div class="rd"><span class="num">STEP 4</span><b>Group memory</b><ul><li>Keep recent messages</li><li>Summaries on request</li><li>Pinned "Team today"</li><li>Daily digest, topics</li></ul><div class="get">"Summarize this for me" works.</div></div>
+    <div class="rd"><span class="num">STEP 5</span><b>Extras</b><ul><li>Voice notes to text</li><li>Files sent to Donna</li><li>Approve buttons for you</li><li>Teammates' own calendars</li></ul><div class="get">Nice to have, in any order.</div></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section id="decide">
+  <p class="eyebrow">11 · Your decisions</p>
+  <h2>Seven things only you can decide</h2>
+  <p class="lead">Each has my pick marked. Tell me the numbers you want differently and I will plan step 1 from there.</p>
+
+  <div class="dec"><span class="q">1</span><div><h3>The role list</h3><p>How rights are organised for the team.</p>
+    <div class="opts">
+      <div class="opt rec"><b>Four roles + switches</b>Super admin, Admin, Lead, Member (Intern as a lighter Member). Exceptions are switches on the person.</div>
+      <div class="opt"><b>Your six names as fixed roles</b>Super admin, admin, group admin, member, simple member, intern. More to maintain, and two of them differ very little.</div>
+      <div class="opt"><b>No roles, only switches</b>Most flexible, but every new person is set up by hand.</div>
+    </div></div></div>
+
+  <div class="dec"><span class="q">2</span><div><h3>What Donna says to people outside the team</h3><p>Family, roommates and clients on WhatsApp hear "Yashraj's personal AI assistant" today.</p>
+    <div class="opts">
+      <div class="opt rec"><b>"An AI agent working with Yashraj"</b>Same behaviour for them (she takes requests, splits bills), new wording.</div>
+      <div class="opt"><b>Keep "personal assistant" for them</b>Two identities: assistant outside, agent inside the team.</div>
+      <div class="opt"><b>Team only</b>Outside contacts are no longer answered. This would also end the roommates' expense chats.</div>
+    </div></div></div>
+
+  <div class="dec"><span class="q">3</span><div><h3>Keeping group messages</h3><p>"Summarize this" needs the recent messages saved on your machine.</p>
+    <div class="opts">
+      <div class="opt rec"><b>Keep 14 days, per group</b>Text only, switched on for each group by you, deleted after 14 days.</div>
+      <div class="opt"><b>Keep nothing</b>Donna can only act on the message being replied to. No summaries.</div>
+      <div class="opt"><b>Keep everything</b>Full searchable history. More stored about people who did not ask for it.</div>
+    </div></div></div>
+
+  <div class="dec"><span class="q">4</span><div><h3>Meetings booked by an Admin</h3><p>Today a board admin's meeting is booked straight away and you are told (<code>board_admins_book</code>).</p>
+    <div class="opts">
+      <div class="opt rec"><b>Booked at once, you are told</b>JK does not wait for you. You can cancel with one tap.</div>
+      <div class="opt"><b>Booked at once unless you are in it</b>If the meeting includes you, it waits for your OK.</div>
+      <div class="opt"><b>Every meeting waits for you</b>Safest, slowest.</div>
+    </div></div></div>
+
+  <div class="dec"><span class="q">5</span><div><h3>Daily limits per role</h3><p>Only messages that need the model count. Buttons and commands are free.</p>
+    <div class="opts">
+      <div class="opt rec"><b>150 · 80 · 50 · 20</b>Admin, Lead, Member, Intern. Adjustable in Settings. You have no limit.</div>
+      <div class="opt"><b>One shared pool</b>No per-person caps, Donna slows down for everyone when the day's allowance runs low.</div>
+      <div class="opt"><b>No limits</b>Simple, but one busy chat can use up the day for the whole team.</div>
+    </div></div></div>
+
+  <div class="dec"><span class="q">6</span><div><h3>WhatsApp for the team</h3><p>The role layer works on both. WhatsApp has polls instead of buttons and no group support in Donna.</p>
+    <div class="opts">
+      <div class="opt rec"><b>Telegram first, WhatsApp still works</b>New features land on Telegram. A teammate on WhatsApp keeps what works there today.</div>
+      <div class="opt"><b>Telegram only for the team</b>WhatsApp stays for outside contacts. One place to support.</div>
+      <div class="opt"><b>Both equal</b>Every feature built twice, limited by what WhatsApp polls can do.</div>
+    </div></div></div>
+
+  <div class="dec"><span class="q">7</span><div><h3>The workspace name</h3><p>Donna needs a name for the company when she introduces herself ("the team's AI agent at …"). I did not want to guess it from your message.</p>
+    <div class="opts">
+      <div class="opt rec"><b>You tell me the name</b>It becomes a setting you can change later.</div>
+      <div class="opt"><b>No company name</b>She says only "the team's AI agent".</div>
+      <div class="opt"><b>A name per group</b>Useful only if Donna will serve more than one company.</div>
+    </div></div></div>
+</section>
+
+</main>
+<footer><div class="wrap">Ideation only: nothing in Donna has been changed. Telegram facts from core.telegram.org (bots FAQ and features), read 20 December 2026.</div></footer>
+
+<script>
+const N = {d:["Donna","c-d"], j:["JK","c-j"], s:["Sanket","c-s"], y:["Yashraj","c-y"], p:["Priya","c-p"], a:["Aarav","c-a"]};
+const S = [
+ {t:"Make this a task", s:"JK replies to a message", chat:[
+   ["s","Logo v3 is with the client. They want the colour options by Friday."],
+   ["j","@donna make this a task for Sanket, due Friday", {rq:["s","Logo v3 is with the client. They want the colour…"]}],
+   ["d","Added to Acme Rebrand:<br>#14 Send colour options · Sanket · due Fri 25 Dec", {rx:"✅"}]],
+  steps:[["Addressed to her","the message contains @donna, so it is picked up."],["Who is asking","JK's Telegram account → Admin. Admins may assign tasks."],["Which board","this group is linked to Acme Rebrand, so no board name is needed."],["The task","the replied-to message gives the subject; the task is saved with Sanket and Friday."],["Sanket is told","privately, with Done and Need help buttons."]],
+  cost:"One model call, to read the sentence. Saving and telling Sanket happen in code."},
+ {t:"Summarize", s:"Catch up on a long thread", chat:[
+   ["p","Client call done. They like direction B but want a warmer palette."],
+   ["s","I can rework the palette, need the new brand words first."],
+   ["p","They'll send the words tomorrow. Also asked if we can show it on packaging."],
+   ["y","@donna summarize since morning"],
+   ["d","Since 9:00 am (23 messages):<ul><li>Client picked direction B, wants a warmer palette</li><li>Sanket reworks it once the brand words arrive (tomorrow)</li><li>New ask: mock-ups on packaging</li></ul>Open: who does the packaging mock-ups?"]],
+  steps:[["Saved quietly","the 23 messages were stored as text as they arrived. No model was called for them."],["Asked","Yashraj pings Donna. Any teammate in the group may ask for a summary."],["One call","the saved text since 9:00 am goes to the model once."],["Fits the limit","about 150 short messages fit in one go on the free model (my estimate). Longer threads are done in parts and take a minute."],["Optional","\"add the open point as a task\" turns it into a board task."]],
+  cost:"Needs \"keep messages\" on for this group, and Donna's privacy mode off in BotFather."},
+ {t:"Remind us", s:"A reminder for the whole group", chat:[
+   ["j","@donna remind us Friday 5 pm to send the invoice"],
+   ["d","Reminder set: Fri 25 Dec, 5:00 pm, in this group.<br>\"Send the invoice\""],
+   ["sys","Friday, 5:00 pm"],
+   ["d","⏰ Reminder from JK: send the invoice."]],
+  steps:[["Who is asking","JK, Admin. Members can do this too; interns only for themselves."],["Scheduled","an ordinary reminder in the scheduler Donna already has, with this group as where it goes."],["When it fires","the reminder text is sent as written. No model call."],["Cancel","the person who set it, an Admin or you can cancel it with a button."]],
+  cost:"One model call to understand the time. /remind fri 5pm send the invoice needs none."},
+ {t:"Not allowed", s:"An intern asks for too much", chat:[
+   ["a","@donna move Acme to Delivery and delete the old tasks"],
+   ["d","Moving the stage is for the board's admin (JK) or Yashraj, and I can't delete tasks from a chat.<br><br>I can log an update for you or tick off your own tasks."]],
+  steps:[["Who is asking","Aarav's account → Intern, member on this board."],["Before the model","the tools for stages and for removing tasks are not in the list the model receives for this turn."],["Checked again","even if the model invented the tool name, the call is refused in code."],["A useful no","Donna says who can do it and what Aarav can do instead."]],
+  cost:"The text of a message never grants rights. Only the role stored in Donna does."},
+ {t:"Private answer", s:"Something not for the group", chat:[
+   ["j","@donna what did we quote Acme?"],
+   ["d","Sent you that privately, JK.", {rx:"🔒"}],
+   ["sys","JK's private chat"],
+   ["d","Acme Rebrand: quoted ₹ 1,80,000, agreement stage. Last note: \"open to a retainer after delivery\"."]],
+  steps:[["Who is asking","JK, Admin: allowed to see the price and private notes."],["Where","this is a group, and Lead, Member and Intern are in it."],["The rule","price, private notes and your personal connectors are never written into a group, for anyone."],["So","the answer goes to JK's private chat, and the group only sees that it was sent."]],
+  cost:"The figure and the note are examples, not real data."},
+ {t:"Who is free", s:"A straight answer from the grid", chat:[
+   ["s","/free tomorrow 3pm"],
+   ["d","Mon 21 Dec, 3:00 pm<br>Free: Yashraj, JK, Sanket, Priya<br>Not answered: Aarav"],
+   ["s","@donna and at 5?"],
+   ["d","5:00 pm: Yashraj and Priya are free. JK and you are not."]],
+  steps:[["The command","/free is read in code and answered from the availability table."],["In words","\"and at 5?\" needs one model call to understand; the answer still comes from the same table."],["Never guessed","Donna only reports what people answered or what your calendar shows. \"Not answered\" stays \"not answered\"."]],
+  cost:"The command costs no model call at all."}
+];
+const scen = document.getElementById("scen"), chat = document.getElementById("chat"), inside = document.getElementById("inside");
+function bubble(m){
+  const [who, text, x] = m;
+  if (who === "sys") return `<div class="b sys">${text}</div>`;
+  const [name, cls] = N[who];
+  const rq = x && x.rq ? `<div class="rq"><b>${N[x.rq[0]][0]}</b>${x.rq[1]}</div>` : "";
+  const rx = x && x.rx ? `<br><span class="rx">${x.rx} 1</span>` : "";
+  return `<div class="b"><span class="nm ${cls}">${name}${who === "d" ? " · bot" : ""}</span>${rq}${text}${rx}</div>`;
+}
+function show(i){
+  const s = S[i];
+  [...scen.children].forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-selected", k === i); });
+  chat.innerHTML = s.chat.map(bubble).join("");
+  inside.innerHTML = `<h3>What happens inside</h3><ol>${s.steps.map(([b, t]) => `<li><span><b>${b}:</b> ${t}</span></li>`).join("")}</ol><div class="cost">${s.cost}</div>`;
+}
+S.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.setAttribute("role", "tab");
+  b.innerHTML = `<b>${s.t}</b><span>${s.s}</span>`;
+  b.onclick = () => show(i);
+  scen.appendChild(b);
+});
+show(0);
+</script>
+</body>
+</html>

@@ -120,7 +120,7 @@ async def test_away_greeting_and_menu_once_per_status(mgr, store, monkeypatch):
     await deliver(mgr, incoming("hey, are you free today?"))
     texts = [m.text for m in FakeChannel.sent]
     assert len(texts) == 2 and calls == []  # greeting + numbered menu (this channel has no polls), no model call
-    assert "I'm Donna, Yashraj's personal AI assistant" in texts[0] and "Yashraj is working on the Q4 launch until" in texts[0]
+    assert "I'm Donna, an AI agent working with Yashraj" in texts[0] and "Yashraj is working on the Q4 launch until" in texts[0]
     assert "@donna" in texts[0] and "1. 📩 Pass a message" in texts[1] and "4. ⚡ It's urgent" in texts[1]
     await deliver(mgr, incoming("ok no worries"))
     assert len(FakeChannel.sent) == 2  # left for you, no second greeting in the same status period

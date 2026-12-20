@@ -1,9 +1,20 @@
 """Telegram through the Bot API with long polling: no public URL or webhook is needed, so it
 works on a laptop. Create a bot with @BotFather and paste its token in Connections.
 
-Only private chats are handled; messages from groups, channels and other bots are dropped. The
-polling offset is saved in the channel config, and updates are deduplicated by message, so a
-restart neither loses nor repeats messages.
+Private chats, and groups Donna was added to (channels and other bots are dropped). The polling offset is
+saved in the channel config, and updates are deduplicated by message, so a restart neither loses nor repeats
+messages.
+
+A group message carries metadata {"group": True, "title", "addressed", "quoted"}: `addressed` is true for an
+@mention of the bot, a reply to one of its messages, or a command; the mention is taken out of the text. Being
+added to or removed from a group arrives as a message of type group_join / group_leave. Who may add Donna, who she
+answers and what she may say there is decided by the ChannelManager (donna/groups.py), never here. To see @mentions
+in a group the bot needs group privacy switched off in @BotFather (/setprivacy), or to be a group admin.
+
+Menus are inline buttons under a message (`send_menu`). A tap comes back as a callback query, which becomes a
+"choice" message exactly like a WhatsApp poll vote: single-choice menus give the tapped label; with `multi` every
+tap ticks or unticks a button (the ticks are kept in the message's own buttons, so nothing is stored here) and the
+choice carries all ticked labels. A teammate's chat gets its own command menu (`set_commands`).
 """
 from __future__ import annotations
 
@@ -22,6 +33,10 @@ API = "https://api.telegram.org"
 POLL_SECONDS = 30
 TYPES = {"photo": "image", "voice": "audio", "audio": "audio", "video": "video", "video_note": "video",
          "document": "document", "sticker": "sticker", "location": "location"}
+UPDATES = ["message", "callback_query", "my_chat_member"]
+GROUPS = ("group", "supergroup")
+QUOTED = 600   # characters of the message they replied to that are passed on
+TICK = "✅ "
 
 
 class TelegramChannel(BaseChannel):
@@ -86,7 +101,7 @@ class TelegramChannel(BaseChannel):
             try:
                 updates = await self._get_updates()
                 backoff = 1
-                events = [m for m in (self.normalize(u) for u in updates) if m]
+                events = [m for m in [await self._event(u) for u in updates] if m]
                 if events:
                     await self.on_events(events)
                 if updates:
@@ -108,13 +123,19 @@ class TelegramChannel(BaseChannel):
 
     async def _get_updates(self) -> list[dict]:
         return await self._call("getUpdates", http_timeout=POLL_SECONDS + 15, offset=int(self.config.get("offset", 0)),
-                                timeout=POLL_SECONDS, allowed_updates=["message"]) or []
+                                timeout=POLL_SECONDS, allowed_updates=UPDATES) or []
 
     # ------------------------------------------------------------------ messages
     def normalize(self, update: dict) -> IncomingMessage | None:
+        if update.get("my_chat_member"):
+            return self._membership(update["my_chat_member"])
         m = update.get("message") or {}
         chat, sender = m.get("chat") or {}, m.get("from") or {}
-        if chat.get("type") != "private" or sender.get("is_bot") or "message_id" not in m:
+        if sender.get("is_bot") or "message_id" not in m:
+            return None
+        if chat.get("type") in GROUPS:
+            return self._group_message(m)
+        if chat.get("type") != "private":
             return None
         mtype = "text" if "text" in m else next((TYPES[k] for k in TYPES if k in m), "other")
         name = " ".join(p for p in (sender.get("first_name"), sender.get("last_name")) if p) or sender.get("username")
@@ -126,10 +147,101 @@ class TelegramChannel(BaseChannel):
             attachments=[] if mtype == "text" else [{"type": mtype}],
             metadata={"username": sender.get("username", "")})
 
+    async def _event(self, update: dict) -> IncomingMessage | None:
+        return await self._tapped(update["callback_query"]) if update.get("callback_query") else self.normalize(update)
+
+    def _membership(self, m: dict) -> IncomingMessage | None:
+        """Donna was added to a group, or taken out of it."""
+        chat, sender, now = m.get("chat") or {}, m.get("from") or {}, (m.get("new_chat_member") or {}).get("status", "")
+        if chat.get("type") not in GROUPS or not now:
+            return None
+        name = " ".join(p for p in (sender.get("first_name"), sender.get("last_name")) if p) or sender.get("username")
+        return IncomingMessage(
+            event_id=f"member:{chat['id']}:{m.get('date', 0)}:{now}", channel_id=self.id, channel_type=self.type, sender_id=str(sender.get("id", "")),
+            sender_name=name, chat_id=str(chat["id"]), message_id=f"member:{m.get('date', 0)}",
+            message_type="group_join" if now in ("member", "administrator") else "group_leave",
+            metadata={"group": True, "title": chat.get("title", ""), "addressed": False, "quoted": ""})
+
+    def _group_message(self, m: dict) -> IncomingMessage | None:
+        chat, sender, text = m["chat"], m.get("from") or {}, m.get("text") or m.get("caption") or ""
+        me, my_id = (self.config.get("username") or "").lower(), self.config.get("bot_id")
+        reply = m.get("reply_to_message") or {}
+        mention = re.compile(rf"@{re.escape(me)}\b", re.I) if me else None
+        command = re.match(r"^/[a-z_]{1,20}(@(\w+))?(\s|$)", text, re.I)
+        addressed = bool((mention and mention.search(text)) or (reply.get("from") or {}).get("id") == my_id and my_id
+                         or (command and (not command.group(2) or command.group(2).lower() == me)))
+        if mention:
+            text = re.sub(r"\s{2,}", " ", mention.sub(" ", text)).strip(" ,:")
+        quoted = "" if (reply.get("from") or {}).get("id") == my_id else (reply.get("text") or reply.get("caption") or "")[:QUOTED]
+        name = " ".join(p for p in (sender.get("first_name"), sender.get("last_name")) if p) or sender.get("username")
+        return IncomingMessage(
+            event_id=f"msg:{chat['id']}:{m['message_id']}", channel_id=self.id, channel_type=self.type, sender_id=str(sender.get("id", "")),
+            sender_name=name, chat_id=str(chat["id"]), message_id=str(m["message_id"]), message_type="text" if "text" in m else "other", text=text,
+            timestamp=datetime.fromtimestamp(int(m.get("date", 0)) or datetime.now().timestamp(), timezone.utc),
+            metadata={"group": True, "title": chat.get("title", ""), "addressed": addressed, "quoted": quoted,
+                      "quoted_from": (reply.get("from") or {}).get("first_name", "") if quoted else ""})
+
+    async def _tapped(self, q: dict) -> IncomingMessage | None:
+        """A tap on one of Donna's buttons → a "choice" message. The tap is always answered, so the button stops spinning."""
+        m, sender, data = q.get("message") or {}, q.get("from") or {}, str(q.get("data") or "")
+        chat = m.get("chat") or {}
+        rows = [row[0] for row in (m.get("reply_markup") or {}).get("inline_keyboard") or [] if row]
+        try:
+            await self._call("answerCallbackQuery", callback_query_id=q.get("id"))
+        except ChannelError:
+            pass
+        kind, _, index = data.partition(":")
+        if chat.get("type") != "private" or sender.get("is_bot") or kind not in ("s", "m") or not index.isdigit() or int(index) >= len(rows):
+            return None
+        i = int(index)
+        labels = [r.get("text", "") for r in rows]
+        ticked = [t.startswith(TICK) for t in labels]
+        plain = [t[len(TICK):] if on else t for t, on in zip(labels, ticked)]
+        ticked = [on != (n == i) for n, on in enumerate(ticked)] if kind == "m" else [n == i for n in range(len(rows))]
+        try:   # show what is chosen now
+            await self._call("editMessageReplyMarkup", chat_id=chat["id"], message_id=m.get("message_id"),
+                             reply_markup=self._buttons(plain, kind, ticked))
+        except ChannelError:
+            pass
+        selected = [t for t, on in zip(plain, ticked) if on]
+        if not selected:   # everything unticked again: nothing to pass on
+            return None
+        name = " ".join(p for p in (sender.get("first_name"), sender.get("last_name")) if p) or sender.get("username")
+        return IncomingMessage(
+            event_id=f"tap:{q.get('id')}", channel_id=self.id, channel_type=self.type, sender_id=str(chat["id"]), sender_name=name,
+            chat_id=str(chat["id"]), message_id=f"tap:{q.get('id')}", message_type="choice", text=plain[i] if kind == "s" else selected[0],
+            timestamp=datetime.now(timezone.utc), metadata={"selected": selected, "menu_message": m.get("message_id")})
+
+    @staticmethod
+    def _buttons(labels: list[str], kind: str, ticked: list[bool] | None = None) -> dict:
+        ticked = ticked or [False] * len(labels)
+        return {"inline_keyboard": [[{"text": (TICK if on else "") + label, "callback_data": f"{kind}:{n}"}]
+                                    for n, (label, on) in enumerate(zip(labels, ticked))]}
+
+    async def send_menu(self, recipient_id: str, question: str, options: list[str], fallback: str,
+                        idempotency_key: str = "", multi: bool = False) -> SendResult:
+        """The question with one button per option under it. Falls back to the numbered text when Telegram refuses."""
+        try:
+            r = await self._call("sendMessage", chat_id=recipient_id, text=question,
+                                 reply_markup=self._buttons(options, "m" if multi else "s"))
+        except ChannelError:
+            return await super().send_menu(recipient_id, question, options, fallback, idempotency_key, multi)
+        return SendResult(ok=True, external_id=f"{recipient_id}:{r.get('message_id', '')}")
+
+    async def leave_chat(self, chat_id: str) -> None:
+        """Leave a group (someone who may not add Donna added her)."""
+        await self._call("leaveChat", chat_id=chat_id)
+
+    async def set_commands(self, recipient_id: str, commands: list[tuple[str, str]]) -> None:
+        await self._call("setMyCommands", commands=[{"command": c, "description": d[:256]} for c, d in commands],
+                         scope={"type": "chat", "chat_id": int(recipient_id) if str(recipient_id).lstrip("-").isdigit() else recipient_id})
+
     async def send(self, message: OutgoingMessage) -> SendResult:
         try:
+            reply = ({"reply_parameters": {"message_id": int(message.reply_to_message_id), "allow_sending_without_reply": True}}
+                     if str(message.reply_to_message_id or "").isdigit() else {})
             r = await self._call("sendMessage", chat_id=message.recipient_id, text=message.text,
-                                 link_preview_options={"is_disabled": True})
+                                 link_preview_options={"is_disabled": True}, **reply)
         except ChannelError as e:
             return SendResult(ok=False, error=str(e), retryable=e.retryable)
         return SendResult(ok=True, external_id=f"{message.recipient_id}:{r.get('message_id', '')}")

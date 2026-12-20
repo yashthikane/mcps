@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from . import boards, contacts, identity, llm
+from . import boards, contacts, groups, identity, llm
 from .agent import MODES
 from .runtime import run_agent_turn
 from .notify import DEFAULT_CHANNELS, Note, Notifier
@@ -27,7 +27,7 @@ TYPES = ("reminder", "ai_task")
 RECURRENCE = ("once", "interval", "cron")
 CHANNELS = ("windows", "in_app", "owner_chat")
 EDITABLE = ("title", "description", "message", "prompt", "run_at", "timezone", "recurrence_type",
-            "recurrence_rule", "notification_channels", "permission_mode", "deliver_contact_id", "board_id")
+            "recurrence_rule", "notification_channels", "permission_mode", "deliver_contact_id", "deliver_group", "board_id")
 SCHEDULE_FIELDS = ("run_at", "timezone", "recurrence_type", "recurrence_rule")
 RESULT_CHARS = 4000
 NOTHING_TO_SEND = "NOTHING_TO_SEND"  # what a run answers when it has no message for the contact (see delivery_brief)
@@ -82,6 +82,7 @@ def _task_out(r: dict) -> dict:
     out["conversation_id"] = payload.get("conversation_id")
     out["permission_mode"] = payload.get("permission_mode", "manual")
     out["deliver_contact_id"] = payload.get("deliver_contact_id")
+    out["deliver_group"] = payload.get("deliver_group")   # {"channel_id", "chat_id"}: a reminder posted in a group (team_tools.remind)
     out["board_id"] = payload.get("board_id")   # the client board this task belongs to, if any
     return out
 
@@ -172,6 +173,11 @@ class TaskService:
             payload["deliver_contact_id"] = str(data["deliver_contact_id"] or "").strip() or None
             if payload["deliver_contact_id"] and not contacts.get(self.store, payload["deliver_contact_id"]):
                 raise TaskError("That contact doesn't exist.")
+        if "deliver_group" in data:
+            g = data["deliver_group"] or None
+            if g and (ttype != "reminder" or not isinstance(g, dict) or not groups.get(self.store, str(g.get("channel_id", "")), str(g.get("chat_id", "")))):
+                raise TaskError("Only a reminder can be posted in a group, and only in a group Donna is in.")
+            payload["deliver_group"] = {"channel_id": str(g["channel_id"]), "chat_id": str(g["chat_id"])} if g else None
         if "board_id" in data:
             payload["board_id"] = str(data["board_id"] or "").strip() or None
             if payload["board_id"] and not boards.get(self.store, payload["board_id"]):
@@ -341,6 +347,12 @@ class TaskService:
             return {"success": True, "status": "missed", "result": f"Missed-reminder notice sent (was due {when})."}
 
         if task["type"] == "reminder":  # deterministic: no Groq call
+            if task["deliver_group"]:
+                sent = (await self.channels.send_to_group(task["deliver_group"]["channel_id"], task["deliver_group"]["chat_id"],
+                                                          task["message"] or task["title"])
+                        if self.channels else {"ok": False, "detail": "Messaging channels aren't running.", "retry": True})
+                return {"success": sent["ok"], "status": "succeeded" if sent["ok"] else "failed",
+                        "retryable": bool(sent.get("retry")), "result": sent["detail"]}
             if task["deliver_contact_id"]:
                 sent = await self._to_contact(task, task["message"] or task["title"])
                 return {"success": sent["ok"], "status": "succeeded" if sent["ok"] else "failed",

@@ -367,7 +367,7 @@ function Welcome({ reduced, children }: { reduced: boolean; children: React.Reac
     <div className="empty">
       <div className="w-orb"><ThinkingOrb state="breathing" size={64} theme="dark" paused={reduced} aria-label="Donna is ready" /></div>
       <h2>What can I help you with?</h2>
-      <p className="w-sub">Your personal assistant. Ready when you are.</p>
+      <p className="w-sub">Your team's AI agent. Ready when you are.</p>
       <div className="w-composer">{children}</div>
     </div>
   );

@@ -55,7 +55,8 @@ def test_only_private_human_messages_are_normalised():
     ch, _ = channel(FakeBotAPI([]))
     msg = ch.normalize(update(1))
     assert (msg.sender_id, msg.chat_id, msg.sender_name, msg.text, msg.event_id) == ("42", "42", "Asha", "hi", "msg:42:10")
-    assert ch.normalize(update(2, chat_type="group")) is None
+    in_group = ch.normalize(update(2, chat_type="group"))   # groups: passed on, marked, and only answered when addressed (test_groups.py)
+    assert in_group.metadata["group"] and not in_group.metadata["addressed"] and ch.normalize(update(2, chat_type="channel")) is None
     assert ch.normalize(update(3, is_bot=True)) is None
     photo = ch.normalize(update(4, text=None, photo=[{}], caption="look"))
     assert photo.message_type == "image" and photo.text == "look"

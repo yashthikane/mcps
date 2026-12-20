@@ -75,7 +75,7 @@ async def test_donna_asks_in_her_own_voice(tools, store):
     jk(store)
     ok, out = await send(store, contact="Jyotiraditya", text=ASK)
     assert ok and "Sent to Jyotiraditya" in out
-    assert texts() == [f"Hello JK! I'm Donna, Yashraj's personal AI assistant.\n\n{ASK}"]
+    assert texts() == [f"Hello JK! I'm Donna, an AI agent working with Yashraj.\n\n{ASK}"]
     assert "Message from" not in texts()[0] and "How can I help" not in texts()[0]
 
 
@@ -126,11 +126,11 @@ async def test_a_custom_introduction_loses_its_question_when_donna_writes_first(
 def test_openings_in_each_language(store):
     s = {"owner_name": "Yashraj"}
     aai = contacts.create(store, "Aai", language="Marathi", script="latin", relationship="family", address_as="Aai")
-    assert identity.opening(aai, s) == "Namaskar Aai! Mi Donna, Yashraj chi personal AI assistant boltey."
+    assert identity.opening(aai, s) == "Namaskar Aai! Mi Donna, Yashraj sobat kaam karnari AI agent boltey."
     deva = contacts.create(store, "Baba", language="Hindi", script="devanagari")
-    assert identity.opening(deva, s) == "नमस्ते Baba! मैं Donna, Yashraj की पर्सनल AI असिस्टेंट हूँ।"
+    assert identity.opening(deva, s) == "नमस्ते Baba! मैं Donna, Yashraj के साथ काम करने वाली AI एजेंट हूँ।"
     client = contacts.create(store, "Rahul", relationship="client")
-    assert identity.opening(client, s) == "Hello Rahul! This is Donna, Yashraj's personal AI assistant."
+    assert identity.opening(client, s) == "Hello Rahul! This is Donna, an AI agent working with Yashraj."
     plain = contacts.create(store, "Meera", intro_message="Good evening from Yashraj's office.")
     assert identity.opening(plain, s) == "Good evening from Yashraj's office."  # never names Donna: sent as written
     for c in (aai, deva, client):
@@ -163,7 +163,7 @@ async def test_unknown_or_unreachable_people_are_reported_not_guessed(tools, sto
 def test_the_owner_prompt_and_tool_say_how_to_write_to_people(store):
     store.set_settings(owner_name="Yashraj")
     prompt = agent.system_prompt(store.settings())
-    assert "as Donna, Yashraj's assistant, in your own voice" in prompt and "from_owner" in prompt
+    assert "as Donna, the AI agent working with Yashraj, in your own voice" in prompt and "from_owner" in prompt
     assert "never put send_message in it" in prompt
     tool = runtime_tools.find("send_message")
     assert tool.confirm and "from_owner" in tool.schema["properties"] and "own voice" in tool.description
@@ -177,7 +177,7 @@ async def test_a_scheduled_question_reaches_the_contact_once_and_the_report_stay
     notifier = FakeNotifier()
     out = await run(store, hub, mgr, ai_task(c), notifier)
     assert out["success"] and out["status"] == "succeeded"
-    assert texts() == [f"Hello JK! I'm Donna, Yashraj's personal AI assistant.\n\n{ASK}"]
+    assert texts() == [f"Hello JK! I'm Donna, an AI agent working with Yashraj.\n\n{ASK}"]
     asked = calls[0]["messages"][-1]["content"]
     assert "Your reply to this is sent, exactly as you write it" in asked and 'address them as "JK"' in asked
     assert "send_message" not in calls[0]["tools"]  # the reply is the message; it can't send a second one
@@ -199,7 +199,7 @@ async def test_a_run_that_still_tries_send_message_cannot_double_send(store, hub
     c = jk(store)
     script(monkeypatch, ("send_message", {"contact": "Jyotiraditya", "text": "Could you share your schedule?"}), ASK)
     out = await run(store, hub, mgr, ai_task(c))
-    assert out["success"] and texts() == [f"Hello JK! I'm Donna, Yashraj's personal AI assistant.\n\n{ASK}"]
+    assert out["success"] and texts() == [f"Hello JK! I'm Donna, an AI agent working with Yashraj.\n\n{ASK}"]
     ev = store.messages(out["conversation_id"])[-1]["tool_events"][0]
     assert ev["name"] == "send_message" and ev["status"] == "error" and "unknown or disabled" in ev["preview"]
 
@@ -233,7 +233,7 @@ async def test_a_task_without_a_delivery_contact_reports_to_the_owner_only(store
     notifier = FakeNotifier()
     out = await run(store, hub, mgr, ai_task(None), notifier)
     assert out["success"] and "send_message" in calls[0]["tools"]
-    assert texts() == [f"Hello JK! I'm Donna, Yashraj's personal AI assistant.\n\n{ASK}"]  # once, in her voice
+    assert texts() == [f"Hello JK! I'm Donna, an AI agent working with Yashraj.\n\n{ASK}"]  # once, in her voice
     assert notifier.sent[0][0].full_text == report  # the report: Donna's notifications, not his WhatsApp
 
 
@@ -241,7 +241,7 @@ async def test_a_fixed_reminder_to_a_contact_is_sent_as_written(store, hub, mgr)
     c = jk(store)
     r = row(payload={"message": "JK, standup in 10 minutes.", "deliver_contact_id": c["id"]})
     out = await run(store, hub, mgr, r)
-    assert out["success"] and texts() == ["Hello JK! I'm Donna, Yashraj's personal AI assistant.\n\nJK, standup in 10 minutes."]
+    assert out["success"] and texts() == ["Hello JK! I'm Donna, an AI agent working with Yashraj.\n\nJK, standup in 10 minutes."]
     await run(store, hub, mgr, r)
     assert texts()[1] == "JK, standup in 10 minutes."
 

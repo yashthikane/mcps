@@ -140,6 +140,12 @@ class BaseChannel(ABC):
         return await self.send(OutgoingMessage(channel_id=self.id, recipient_id=recipient_id, text=fallback,
                                                idempotency_key=idempotency_key))
 
+    async def leave_chat(self, chat_id: str) -> None:
+        """Leave a group chat. Channels without groups keep this default."""
+
+    async def set_commands(self, recipient_id: str, commands: list[tuple[str, str]]) -> None:
+        """Give one chat its own command menu ([(command, what it does)]). Channels without one keep this default."""
+
     async def send_image(self, recipient_id: str, data: bytes, mimetype: str, filename: str, caption: str = "",
                          idempotency_key: str = "") -> SendResult:
         """Deliver one picture (Donna's generated images). Channels that can't send pictures keep this default."""

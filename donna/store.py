@@ -101,6 +101,10 @@ DEFAULT_SETTINGS = {
     "board_ai_suggestions": True,     # one model call per active board each night
     "board_admins_book": True,        # a board admin's meeting (asked for on WhatsApp) is booked without waiting for you
     "board_messages": {},             # your wording for the loop's messages (defaults: team_loop.MESSAGES)
+    "workspace_name": "",             # the company or team Donna works for ("" = "the team"); shown when she says who she is
+    "role_rights": {},                # the super admin's changes to what each workspace role may do (defaults: roles.DEFAULTS)
+    "group_memory_days": 14,          # how long a group's messages (text only) are kept for summaries; 0 keeps nothing
+    "team_channel": "telegram",       # where Donna writes to a teammate who is on more than one channel
 }
 
 

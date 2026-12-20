@@ -2,13 +2,14 @@
 The rules live in boards.py and team_loop.py; this file only translates."""
 from __future__ import annotations
 
+import time
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import audit, boards, contacts, team_loop
+from . import audit, boards, contacts, groups, identity, roles, team_loop
 from .channels.base import ChannelError
 
 router = APIRouter(prefix="/api/v1")
@@ -25,8 +26,24 @@ def T(request: Request) -> team_loop.TeamLoop:
 def _try(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
-    except (boards.BoardError, contacts.ContactError) as e:
+    except (boards.BoardError, contacts.ContactError, roles.RoleError) as e:
         raise HTTPException(400, str(e)) from e
+
+
+def _telegram(request: Request) -> dict:
+    """The Telegram bot, as far as invite links need it: {"connected", "username"}."""
+    row = request.app.state.channels.row("telegram") or {}
+    return {"connected": bool(row.get("enabled")), "username": (row.get("config") or {}).get("username", "")}
+
+
+def _link(request: Request, contact_id: str, kind: str) -> dict:
+    """A fresh one-time link that binds whoever opens it in Telegram to this person. The earlier unused one stops working."""
+    bot = _telegram(request)
+    if not bot["connected"] or not bot["username"]:
+        raise HTTPException(400, "Connect Donna's Telegram bot first (Connections → Telegram).")
+    invite = _try(roles.new_invite, S(request), contact_id, kind)
+    audit.record(S(request), "owner", "team.invite", contact_id, kind=kind)
+    return {"link": f"https://t.me/{bot['username']}?start={invite['code']}", "expires_at": invite["expires_at"], "bot": bot["username"]}
 
 
 # =============================================================================== team
@@ -39,6 +56,7 @@ class MemberIn(BaseModel):
     title: str = ""
     job_hours: dict | None = None
     checkin: bool = True
+    role: str = "member"               # the workspace role (donna/roles.py)
 
 
 class MemberPatch(BaseModel):
@@ -47,6 +65,8 @@ class MemberPatch(BaseModel):
     title: str | None = None
     job_hours: dict | None = None
     checkin: bool | None = None
+    role: str | None = None
+    switches: dict | None = None       # this person's own switches on top of the role; {} clears them
 
 
 @router.get("/team")
@@ -59,6 +79,21 @@ def team(request: Request, day: str = ""):
     except ValueError as e:
         raise HTTPException(400, "day must be YYYY-MM-DD") from e
     member_ids = {m["contact_id"] for m in out["team"]}
+    table = roles.table(settings)
+    for m in out["team"]:   # what the role comes to for this person, and how they reach Donna
+        mine = roles.rights(store, m["contact_id"]) or {}
+        m.update(role_label=roles.role_label(m["role"]), limit=mine.get("limit", 0), used_today=roles.used_today(store, m["contact_id"]),
+                 invite_expires=roles.pending_invite(store, m["contact_id"]), can=roles.words(store, m["contact_id"]))
+    owner = contacts.owner(store)
+    out["roles"] = [{"id": r, "label": label, "help": roles.ROLE_HELP[r]} for r, label in roles.ROLES.items()]
+    out["rights"] = roles.RIGHTS
+    out["role_rights"], out["role_defaults"], out["super_only"] = table, roles.DEFAULTS, roles.SUPER_ONLY
+    out["telegram"] = {**_telegram(request), "owner_linked": bool(owner and any(
+        i["channel_id"] == "telegram" for i in contacts.identities(store, owner["id"])))}
+    out["workspace_name"], out["agent_line"] = settings.get("workspace_name", ""), identity.agent_line(settings, store)
+    out["groups"] = [{**g, "added_by_name": (contacts.get(store, g["added_by"]) or {}).get("display_name", "")} for g in groups.list_all(store)]
+    out["group_memory_days"] = int(settings.get("group_memory_days") or 0)
+    out["board_options"] = [{"id": b["id"], "name": b["name"]} for b in boards.list_all(store, False)]
     out["today"] = boards.today(settings).isoformat()
     out["candidates"] = [{"id": c["id"], "name": c["display_name"]} for c in contacts.list_all(store)
                          if not c["is_owner"] and not c["discovered"] and c["id"] not in member_ids]
@@ -72,12 +107,17 @@ def team(request: Request, day: str = ""):
 
 @router.post("/team/members")
 def create_member(body: MemberIn, request: Request):
-    """Create a team member: an existing contact, or a new one from a name and a WhatsApp number."""
+    """Create a team member: an existing contact, or a new one from a name. A WhatsApp number is optional: without
+    one they join on Telegram with their one-time link (POST /team/members/{id}/invite)."""
     store = S(request)
     cid, made = body.contact_id, False
+    if body.role not in roles.ROLES:
+        raise HTTPException(400, f"Role must be one of: {', '.join(roles.ROLES)}.")
+    if not cid and not body.name.strip():
+        raise HTTPException(400, "Give the name.")
+    if not cid and not body.phone.strip():   # Telegram only: nothing to reach them on until they open their link
+        cid, made = _try(contacts.create, store, body.name, mode="auto", relationship="colleague")["id"], True
     if not cid:
-        if not body.name.strip() or not body.phone.strip():
-            raise HTTPException(400, "Give the name and the WhatsApp number.")
         from .channels.registry import REGISTRY
         if body.channel_id not in REGISTRY:
             raise HTTPException(400, f"Unknown channel: {body.channel_id}")
@@ -105,13 +145,97 @@ def create_member(body: MemberIn, request: Request):
         if made:
             contacts.delete(store, cid)
         raise HTTPException(400, str(e)) from e
-    audit.record(store, "owner", "team.member.create", cid)
-    return m
+    roles.set_member(store, cid, role=body.role)
+    audit.record(store, "owner", "team.member.create", cid, role=body.role)
+    return boards.member(store, cid)
 
 
 @router.patch("/team/members/{contact_id}")
 def patch_member(contact_id: str, body: MemberPatch, request: Request):
-    return _try(boards.update_member, S(request), contact_id, body.model_dump(exclude_none=True))
+    store, patch = S(request), body.model_dump(exclude_none=True)
+    m = _try(boards.update_member, store, contact_id, patch)
+    if "role" in patch or "switches" in patch:
+        _try(roles.set_member, store, contact_id, patch.get("role"), patch.get("switches"))
+        audit.record(store, "owner", "team.member.role", contact_id, role=patch.get("role"), switches=patch.get("switches"))
+        m = boards.member(store, contact_id)
+    return m
+
+
+@router.post("/team/members/{contact_id}/invite")
+def invite_member(contact_id: str, request: Request):
+    """A one-time Telegram link for this teammate (7 days, single use). Send it to them yourself; opening it and
+    tapping Start binds their Telegram account to this person and shows them what their role allows."""
+    return _link(request, contact_id, "member")
+
+
+@router.post("/team/owner-link")
+def owner_link(request: Request):
+    """Your own one-time link: opening it makes that Telegram account the super admin's."""
+    store = S(request)
+    owner = contacts.owner(store)
+    if not owner:
+        name = (store.settings().get("owner_name") or "").strip() or "Me"
+        owner = contacts.set_owner(store, _try(contacts.create, store, name, mode="auto")["id"])
+    return _link(request, owner["id"], "owner")
+
+
+class RolesIn(BaseModel):
+    roles: dict[str, dict]
+
+
+@router.put("/team/roles")
+def put_roles(body: RolesIn, request: Request):
+    """What each workspace role may do (the super admin's table). Applies from the next message on."""
+    table = _try(roles.set_table, S(request), body.roles)
+    audit.record(S(request), "owner", "team.roles", "", changed=S(request).settings().get("role_rights"))
+    return {"role_rights": table}
+
+
+class WorkspaceIn(BaseModel):
+    name: str
+
+
+@router.put("/team/workspace")
+def put_workspace(body: WorkspaceIn, request: Request):
+    """The company or team Donna says she works for ("the AI agent at <name>")."""
+    S(request).set_settings(workspace_name=body.name.strip()[:60])
+    return {"workspace_name": S(request).settings()["workspace_name"], "agent_line": identity.agent_line(S(request).settings(), S(request))}
+
+
+class GroupPatch(BaseModel):
+    board_id: str | None = None      # "" = a team group, not one client's
+    enabled: bool | None = None
+
+
+@router.patch("/team/groups/{channel_id}/{chat_id}")
+def patch_group(channel_id: str, chat_id: str, body: GroupPatch, request: Request):
+    """Link a group Donna is in to a client board (then only that board is worked on there), or switch her off in it."""
+    g = _try(groups.update, S(request), channel_id, chat_id, body.model_dump(exclude_none=True))
+    audit.record(S(request), "owner", "group.update", chat_id, **body.model_dump(exclude_none=True))
+    return g
+
+
+@router.delete("/team/groups/{channel_id}/{chat_id}")
+async def delete_group(channel_id: str, chat_id: str, request: Request):
+    """Take Donna out of a group and forget what was said there."""
+    if not groups.get(S(request), channel_id, chat_id):
+        raise HTTPException(404, "Donna isn't in that group.")
+    await request.app.state.channels.leave_group(channel_id, chat_id)
+    return {"ok": True}
+
+
+class GroupMemoryIn(BaseModel):
+    days: int
+
+
+@router.put("/team/group-memory")
+def put_group_memory(body: GroupMemoryIn, request: Request):
+    """How long a group's messages (text only) are kept for summaries. 0 keeps nothing and forgets what is kept."""
+    days = max(0, min(int(body.days), 90))
+    S(request).set_settings(group_memory_days=days)
+    S(request).execute("DELETE FROM group_messages WHERE created_at<?", (time.time() - days * 86400,))
+    audit.record(S(request), "owner", "group.memory", "", days=days)
+    return {"group_memory_days": days}
 
 
 @router.delete("/team/members/{contact_id}")
